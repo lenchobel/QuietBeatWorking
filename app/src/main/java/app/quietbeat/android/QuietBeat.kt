@@ -1,0 +1,127 @@
+package app.quietbeat.android
+
+import android.app.Application
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import app.quietbeat.core.Clock
+import app.quietbeat.core.DebugLog
+import app.quietbeat.core.EngineConfig
+import app.quietbeat.core.EngineListener
+import app.quietbeat.core.MuteEngine
+import app.quietbeat.core.Observable
+import app.quietbeat.core.Verdict
+
+class QuietBeatApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        QuietBeat.init(this)
+    }
+}
+
+/** The app's shared state. Lives as long as the process. Always used from the main thread. */
+object QuietBeat {
+    const val SELF_TEST = "quietbeat.selftest"
+
+    data class MuteUi(val muted: Boolean = false, val by: String? = null)
+    data class NowWatching(val label: String, val state: String)
+    data class LastAd(val label: String, val atMs: Long, val silencedMs: Long)
+
+    lateinit var appContext: Context
+        private set
+    lateinit var settings: SettingsStore
+        private set
+    lateinit var stats: StatsStore
+        private set
+    lateinit var profiles: ProfileRepository
+        private set
+    lateinit var engine: MuteEngine
+        private set
+    lateinit var lab: LabPlayer
+        private set
+
+    val serviceConnected = Observable(false)
+    val muteUi = Observable(MuteUi())
+    val nowWatching = Observable<NowWatching?>(null)
+    val seenApps = Observable<Set<String>>(emptySet())
+    val lastAd = Observable<LastAd?>(null)
+    val selfTestRunning = Observable(false)
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var started = false
+
+    fun init(app: Application) {
+        if (started) return
+        started = true
+        appContext = app.applicationContext
+        settings = SettingsStore(appContext)
+        stats = StatsStore(appContext)
+        profiles = ProfileRepository(settings, appContext.packageName)
+        lab = LabPlayer(appContext)
+
+        engine = MuteEngine(
+            volume = AndroidVolumeController(appContext),
+            scheduler = HandlerScheduler(mainHandler),
+            clock = object : Clock { override fun now() = SystemClock.elapsedRealtime() },
+            marker = PrefsMuteMarker(appContext),
+            log = { DebugLog.add("engine", it) },
+            listener = object : EngineListener {
+                override fun onMuteChanged(muted: Boolean, pkg: String?) {
+                    muteUi.set(MuteUi(muted, pkg?.let { labelFor(it) }))
+                }
+
+                override fun onAdFinished(pkg: String, silencedMs: Long) {
+                    if (pkg == SELF_TEST) return
+                    stats.record(silencedMs)
+                    lastAd.set(LastAd(labelFor(pkg), System.currentTimeMillis(), silencedMs))
+                }
+            },
+            config = {
+                EngineConfig(
+                    remoteGuard = settings.remoteGuard.value,
+                    watchdogMs = settings.watchdogMin.value * 60_000L,
+                    fadeMs = settings.fadeMs.value.toLong(),
+                )
+            },
+        )
+        engine.recoverStale()
+
+        settings.masterEnabled.observe { on ->
+            if (!on) {
+                engine.reset("QuietBeat was paused")
+                nowWatching.set(null)
+            }
+        }
+        DebugLog.add("app", "QuietBeat started")
+    }
+
+    fun noteSeen(pkg: String) {
+        if (pkg !in seenApps.value) seenApps.update { it + pkg }
+    }
+
+    /** Mutes for [durationMs] without any other app, to check that muting and restoring work. */
+    fun selfTest(durationMs: Long = 5_000L) {
+        if (selfTestRunning.value) return
+        selfTestRunning.set(true)
+        DebugLog.add("selftest", "Self-test started: muting for ${durationMs / 1000} seconds")
+        engine.onSignal(SELF_TEST, Verdict.AD, active = true, remote = false, unmuteDelayMs = 0L)
+        mainHandler.postDelayed({
+            engine.onSessionGone(SELF_TEST)
+            selfTestRunning.set(false)
+            DebugLog.add("selftest", "Self-test finished")
+        }, durationMs)
+    }
+
+    fun labelFor(pkg: String): String {
+        if (pkg == SELF_TEST) return "Self-test"
+        profiles.knownLabel(pkg)?.let { return it }
+        return try {
+            val pm = appContext.packageManager
+            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+        } catch (e: PackageManager.NameNotFoundException) {
+            pkg
+        }
+    }
+}

@@ -1,0 +1,100 @@
+package app.quietbeat.android
+
+import android.content.Context
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import app.quietbeat.core.DebugLog
+import app.quietbeat.core.VolumeController
+
+/**
+ * Mutes and restores the music stream.
+ *
+ * Mutes with ADJUST_MUTE (the supported way). If the phone does not report the stream as muted
+ * afterwards, falls back to volume 0 so an ad can never slip through silently.
+ */
+class AndroidVolumeController(context: Context) : VolumeController {
+    private val audio = context.getSystemService(AudioManager::class.java)
+    private val handler = Handler(Looper.getMainLooper())
+    private var fade: Runnable? = null
+    private var viaZero = false
+
+    override fun isMuted(): Boolean =
+        audio.isStreamMute(STREAM) || (viaZero && audio.getStreamVolume(STREAM) == 0)
+
+    override fun index(): Int = audio.getStreamVolume(STREAM)
+
+    override fun mute() {
+        cancelFade()
+        viaZero = false
+        try {
+            audio.adjustStreamVolume(STREAM, AudioManager.ADJUST_MUTE, 0)
+        } catch (e: SecurityException) {
+            DebugLog.add("volume", "ADJUST_MUTE was refused: ${e.message}")
+        }
+        if (!audio.isStreamMute(STREAM)) {
+            try {
+                audio.setStreamVolume(STREAM, 0, 0)
+                viaZero = true
+                DebugLog.add("volume", "This phone did not report a mute, so volume 0 was used instead.")
+            } catch (e: SecurityException) {
+                DebugLog.add("volume", "Could not mute at all: ${e.message}")
+            }
+        }
+    }
+
+    override fun restore(targetIndex: Int, fadeMs: Long) {
+        cancelFade()
+        viaZero = false
+        val max = audio.getStreamMaxVolume(STREAM)
+        val target = targetIndex.coerceIn(1, max)
+        if (fadeMs <= 0L || target <= 2) {
+            unmute()
+            if (audio.getStreamVolume(STREAM) != target) setIndex(target)
+            return
+        }
+        // Gentle return: start quiet, then climb one step at a time up to the old volume.
+        setIndex(1)
+        unmute()
+        val interval = (fadeMs / (target - 1)).coerceAtLeast(30L)
+        var step = 1
+        val ramp = object : Runnable {
+            override fun run() {
+                if (audio.getStreamVolume(STREAM) != step) {
+                    fade = null // the user touched the volume, so stop helping
+                    return
+                }
+                step++
+                setIndex(step)
+                if (step < target) handler.postDelayed(this, interval) else fade = null
+            }
+        }
+        fade = ramp
+        handler.postDelayed(ramp, interval)
+    }
+
+    override fun cancelFade() {
+        fade?.let { handler.removeCallbacks(it) }
+        fade = null
+    }
+
+    private fun unmute() {
+        try {
+            audio.adjustStreamVolume(STREAM, AudioManager.ADJUST_UNMUTE, 0)
+        } catch (e: SecurityException) {
+            DebugLog.add("volume", "ADJUST_UNMUTE was refused: ${e.message}")
+        }
+    }
+
+    private fun setIndex(i: Int) {
+        try {
+            audio.setStreamVolume(STREAM, i, 0)
+        } catch (e: SecurityException) {
+            DebugLog.add("volume", "Could not set the volume: ${e.message}")
+        }
+    }
+
+    private companion object {
+        const val STREAM = AudioManager.STREAM_MUSIC
+    }
+}

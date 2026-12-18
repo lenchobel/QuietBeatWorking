@@ -1,0 +1,166 @@
+package app.quietbeat.ui
+
+import android.graphics.Color as AndroidColor
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import app.quietbeat.android.Permissions
+import app.quietbeat.android.QuietBeat
+import app.quietbeat.ui.components.paperGrain
+import app.quietbeat.ui.screens.AboutScreen
+import app.quietbeat.ui.screens.AppsScreen
+import app.quietbeat.ui.screens.HomeScreen
+import app.quietbeat.ui.screens.LabScreen
+import app.quietbeat.ui.screens.SettingsScreen
+import app.quietbeat.ui.screens.SetupScreen
+import app.quietbeat.ui.theme.QB
+import app.quietbeat.ui.theme.QuietBeatTheme
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+        )
+        setContent { QuietBeatTheme { AppRoot() } }
+    }
+}
+
+enum class Tab(val label: String, val icon: ImageVector) {
+    Home("Home", Icons.Filled.Home),
+    Apps("Apps", Icons.AutoMirrored.Filled.List),
+    Lab("Lab", Icons.Filled.Build),
+    Settings("Settings", Icons.Filled.Settings),
+}
+
+@Composable
+fun AppRoot() {
+    val context = LocalContext.current
+    val activity = context as ComponentActivity
+    val dev by QuietBeat.settings.devMode.observeAsState()
+    var tab by rememberSaveable { mutableStateOf(Tab.Home) }
+    var showSetup by rememberSaveable { mutableStateOf(!Permissions.hasListenerAccess(context)) }
+    var showAbout by rememberSaveable { mutableStateOf(false) }
+
+    // The Lab is a developer tool. Regular users never see it unless it is unlocked in About.
+    LaunchedEffect(dev) { if (!dev && tab == Tab.Lab) tab = Tab.Home }
+
+    val mode = rememberHomeMode()
+    val pageMode = if (tab == Tab.Home) mode else null
+    val page by animateColorAsState(pageColor(pageMode), tween(900), label = "page")
+    val darkPage = isDarkPage(pageMode)
+
+    // Status bar icons must be readable on whatever color the page is.
+    DisposableEffect(darkPage) {
+        activity.enableEdgeToEdge(
+            statusBarStyle = if (darkPage) SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+            else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+        )
+        onDispose { }
+    }
+
+    BackHandler(enabled = showSetup || showAbout) {
+        showSetup = false
+        showAbout = false
+    }
+
+    Box(Modifier.fillMaxSize().background(page).paperGrain()) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            bottomBar = {
+                NavigationBar(
+                    containerColor = QB.Paper,
+                    tonalElevation = 0.dp,
+                    modifier = Modifier.drawBehind {
+                        drawLine(QB.Ink, Offset(0f, 1.5.dp.toPx()), Offset(size.width, 1.5.dp.toPx()), 3.dp.toPx())
+                    },
+                ) {
+                    for (t in Tab.entries) {
+                        if (t == Tab.Lab && !dev) continue
+                        NavigationBarItem(
+                            selected = tab == t,
+                            onClick = { tab = t },
+                            icon = { Icon(t.icon, contentDescription = null) },
+                            label = { Text(t.label) },
+                            alwaysShowLabel = true,
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = QB.Ink,
+                                selectedTextColor = QB.Ink,
+                                unselectedIconColor = QB.InkSoft,
+                                unselectedTextColor = QB.InkSoft,
+                                indicatorColor = QB.Mustard,
+                            ),
+                        )
+                    }
+                }
+            },
+        ) { padding: PaddingValues ->
+            Crossfade(targetState = tab, animationSpec = tween(250), label = "tab") { current ->
+                when (current) {
+                    Tab.Home -> HomeScreen(padding, mode, onOpenSetup = { showSetup = true })
+                    Tab.Apps -> AppsScreen(padding)
+                    Tab.Lab -> LabScreen(padding)
+                    Tab.Settings -> SettingsScreen(
+                        padding,
+                        onOpenSetup = { showSetup = true },
+                        onOpenAbout = { showAbout = true },
+                    )
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = showSetup,
+            enter = fadeIn(tween(300)) + slideInVertically(tween(300)) { it / 10 },
+            exit = fadeOut(tween(200)) + slideOutVertically(tween(200)) { it / 10 },
+        ) { SetupScreen(onClose = { showSetup = false }) }
+
+        AnimatedVisibility(
+            visible = showAbout,
+            enter = fadeIn(tween(300)) + slideInVertically(tween(300)) { it / 10 },
+            exit = fadeOut(tween(200)) + slideOutVertically(tween(200)) { it / 10 },
+        ) { AboutScreen(onClose = { showAbout = false }) }
+    }
+}

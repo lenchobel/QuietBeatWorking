@@ -1,0 +1,50 @@
+package app.quietbeat.android
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+
+object Permissions {
+    data class State(val listenerAccess: Boolean, val batteryExempt: Boolean) {
+        val ready: Boolean get() = listenerAccess
+    }
+
+    fun read(context: Context) = State(hasListenerAccess(context), isBatteryExempt(context))
+
+    fun hasListenerAccess(context: Context): Boolean {
+        val flat = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners") ?: return false
+        return flat.split(":")
+            .mapNotNull { ComponentName.unflattenFromString(it) }
+            .any { it.packageName == context.packageName }
+    }
+
+    fun isBatteryExempt(context: Context): Boolean =
+        context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) ?: false
+
+    /** Opens QuietBeat's own page in the notification access list when the phone supports it. */
+    fun accessIntent(context: Context): Intent {
+        if (Build.VERSION.SDK_INT >= 30) {
+            val component = ComponentName(context, SessionWatcherService::class.java)
+            return Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, component.flattenToString())
+        }
+        return Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+    }
+
+    fun generalAccessIntent() = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+
+    /** The App info page, where Android 13+ hides "Allow restricted settings" in the top-right menu. */
+    fun appInfoIntent(context: Context) = Intent(
+        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        Uri.parse("package:${context.packageName}"),
+    )
+
+    /** The battery optimization list. We do not ask for the exemption permission on purpose. */
+    fun batteryIntent() = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+
+    fun linkIntent(url: String) = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+}

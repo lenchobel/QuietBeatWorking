@@ -1,0 +1,43 @@
+package app.quietbeat.core
+
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** The last 200 events, kept in memory only. Nothing is written to disk or sent anywhere. */
+object DebugLog {
+    const val MAX_ENTRIES = 200
+
+    data class Entry(val timeMs: Long, val tag: String, val text: String)
+
+    val entries = Observable<List<Entry>>(emptyList())
+
+    private val lock = Any()
+    private val buffer = ArrayDeque<Entry>()
+
+    fun add(tag: String, text: String) {
+        synchronized(lock) {
+            buffer.addLast(Entry(System.currentTimeMillis(), tag, text))
+            while (buffer.size > MAX_ENTRIES) buffer.removeFirst()
+            entries.set(buffer.toList())
+        }
+    }
+
+    fun clear() {
+        synchronized(lock) {
+            buffer.clear()
+            entries.set(emptyList())
+        }
+    }
+
+    /** Plain text for the Copy button. Newest entry last. */
+    fun exportText(header: String): String {
+        val fmt = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
+        val snapshot = synchronized(lock) { buffer.toList() }
+        return buildString {
+            appendLine(header.trimEnd())
+            appendLine("---")
+            for (e in snapshot) appendLine("${fmt.format(Date(e.timeMs))} [${e.tag}] ${e.text}")
+        }
+    }
+}
