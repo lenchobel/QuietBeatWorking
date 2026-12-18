@@ -118,11 +118,22 @@ object SnapshotReader {
         return if (parts.size >= 3) parts.take(2).joinToString(":") + ":..." else "(hidden)"
     }
 
+    private val bitmapKeys = setOf(
+        MediaMetadata.METADATA_KEY_ALBUM_ART,
+        MediaMetadata.METADATA_KEY_ART,
+        MediaMetadata.METADATA_KEY_DISPLAY_ICON,
+    )
+
+    private val ratingKeys = setOf(
+        MediaMetadata.METADATA_KEY_RATING,
+        MediaMetadata.METADATA_KEY_USER_RATING,
+    )
+
     private fun valueOf(md: MediaMetadata, key: String): String {
+        if (key in bitmapKeys) return "(bitmap)"
+        if (key in ratingKeys) return "(rating)"
         val text = md.getText(key)
         if (text != null) return text.toString()
-        if (md.getBitmap(key) != null) return "(bitmap)"
-        if (md.getRating(key) != null) return "(rating)"
         return "${md.getLong(key)} (number)"
     }
 

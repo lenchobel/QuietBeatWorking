@@ -1,5 +1,8 @@
 package app.quietbeat.ui.components
 
+import android.graphics.Bitmap
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.Paint as AndroidPaint
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -8,17 +11,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwitchColors
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -29,9 +31,13 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.PointMode
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -55,7 +61,7 @@ fun QBButton(
     val shape = RoundedCornerShape(14.dp)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val shift by animateDpAsState(if (pressed && enabled) 4.dp else 0.dp, tween(80), label = "press")
+    val shiftState = animateDpAsState(if (pressed && enabled) 4.dp else 0.dp, tween(80), label = "press")
     val edgeColor = if (enabled) edge else edge.copy(alpha = 0.3f)
     Box(
         modifier = modifier
@@ -67,7 +73,11 @@ fun QBButton(
                     cornerRadius = CornerRadius(14.dp.toPx()),
                 )
             }
-            .offset(shift, shift)
+            .graphicsLayer {
+                val px = shiftState.value.toPx()
+                translationX = px
+                translationY = px
+            }
             .background(if (enabled) fill else fill.copy(alpha = 0.5f), shape)
             .border(2.dp, edgeColor, shape)
             .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
@@ -97,15 +107,24 @@ fun QBTag(text: String, fill: Color, modifier: Modifier = Modifier, content: Col
 /** A dashed ink rule, used instead of solid dividers. */
 @Composable
 fun QBRule(modifier: Modifier = Modifier, color: Color = QB.Ink.copy(alpha = 0.28f)) {
-    Canvas(modifier.fillMaxWidth().height(2.dp)) {
-        drawLine(
-            color = color,
-            start = Offset(0f, 1f),
-            end = Offset(size.width, 1f),
-            strokeWidth = 1.5.dp.toPx(),
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10.dp.toPx(), 8.dp.toPx())),
-        )
-    }
+    Spacer(
+        modifier
+            .fillMaxWidth()
+            .height(2.dp)
+            .drawWithCache {
+                val stroke = 1.5.dp.toPx()
+                val effect = PathEffect.dashPathEffect(floatArrayOf(10.dp.toPx(), 8.dp.toPx()))
+                onDrawBehind {
+                    drawLine(
+                        color = color,
+                        start = Offset(0f, 1f),
+                        end = Offset(size.width, 1f),
+                        strokeWidth = stroke,
+                        pathEffect = effect,
+                    )
+                }
+            },
+    )
 }
 
 @Composable
@@ -118,14 +137,29 @@ fun qbSwitchColors(): SwitchColors = SwitchDefaults.colors(
     uncheckedBorderColor = QB.Ink,
 )
 
-/** Fine paper grain: thousands of tiny specks, drawn once and cached. */
-fun Modifier.paperGrain(): Modifier = drawWithCache {
+private val grainTile: ImageBitmap by lazy {
+    val size = 256
+    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = AndroidCanvas(bitmap)
+    val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply { style = AndroidPaint.Style.FILL }
     val random = Random(7)
-    val count = ((size.width * size.height) / 1200f).toInt().coerceIn(300, 2600)
-    val dark = List(count) { Offset(random.nextFloat() * size.width, random.nextFloat() * size.height) }
-    val light = List(count / 2) { Offset(random.nextFloat() * size.width, random.nextFloat() * size.height) }
-    onDrawBehind {
-        drawPoints(dark, PointMode.Points, Color(0x12000000), 2f, StrokeCap.Round)
-        drawPoints(light, PointMode.Points, Color(0x1AFFFFFF), 2f, StrokeCap.Round)
+    val darkCount = (size * size) / 1200
+    paint.color = 0x12000000
+    repeat(darkCount) {
+        canvas.drawCircle(random.nextFloat() * size, random.nextFloat() * size, 1f, paint)
     }
+    paint.color = 0x1AFFFFFF
+    repeat(darkCount / 2) {
+        canvas.drawCircle(random.nextFloat() * size, random.nextFloat() * size, 1f, paint)
+    }
+    bitmap.asImageBitmap()
+}
+
+private val grainBrush: ShaderBrush by lazy {
+    ShaderBrush(ImageShader(grainTile, TileMode.Repeated, TileMode.Repeated))
+}
+
+/** Fine paper grain: tiny specks rasterized once into a repeatable tile texture. */
+fun Modifier.paperGrain(): Modifier = drawBehind {
+    drawRect(brush = grainBrush)
 }

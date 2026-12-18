@@ -171,13 +171,17 @@ class SessionWatcherService : NotificationListenerService() {
             val profile = QuietBeat.profiles.active(pkg)
             val result = if (profile != null) AdDetector.judge(snapshot, profile) else null
 
-            val key = "$snapshot|${result?.verdict}"
-            if (key != lastKey) {
-                lastKey = key
-                DebugLog.add(
-                    "session",
-                    SnapshotReader.describe(controller, snapshot, result, QuietBeat.settings.logSongNames.value),
-                )
+            if (QuietBeat.settings.devMode.value || DebugLog.entries.hasObservers()) {
+                val key = "$snapshot|${result?.verdict}"
+                if (key != lastKey) {
+                    lastKey = key
+                    DebugLog.add(
+                        "session",
+                        SnapshotReader.describe(controller, snapshot, result, QuietBeat.settings.logSongNames.value),
+                    )
+                }
+            } else {
+                lastKey = null
             }
             if (profile == null || result == null) return
 

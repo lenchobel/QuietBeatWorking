@@ -172,11 +172,26 @@ class StatsStore(context: Context) {
 
 /** Which app profiles exist and which are switched on. */
 class ProfileRepository(private val settings: SettingsStore, private val ownPackage: String) {
-    fun all(): List<AppProfile> {
+    private val cacheLock = Any()
+    private var cachedCustom: List<AppProfile>? = null
+    private var cachedAll: List<AppProfile> = emptyList()
+    private var cachedByPkg: Map<String, AppProfile> = emptyMap()
+
+    private fun snapshot(): Pair<List<AppProfile>, Map<String, AppProfile>> {
         val custom = settings.customProfiles.value
-        val customPackages = custom.map { it.packageName }.toSet()
-        return DefaultProfiles.all.filter { it.packageName !in customPackages } + custom
+        synchronized(cacheLock) {
+            if (custom === cachedCustom) return cachedAll to cachedByPkg
+            val customPackages = custom.map { it.packageName }.toSet()
+            val merged = DefaultProfiles.all.filter { it.packageName !in customPackages } + custom
+            val map = merged.associateBy { it.packageName }
+            cachedCustom = custom
+            cachedAll = merged
+            cachedByPkg = map
+            return merged to map
+        }
     }
+
+    fun all(): List<AppProfile> = snapshot().first
 
     fun isEnabled(pkg: String) = pkg in settings.enabledPackages.value
 
@@ -184,9 +199,9 @@ class ProfileRepository(private val settings: SettingsStore, private val ownPack
     fun active(pkg: String): AppProfile? {
         if (pkg == ownPackage) return DefaultProfiles.lab(ownPackage)
         if (!isEnabled(pkg)) return null
-        return all().firstOrNull { it.packageName == pkg }
+        return snapshot().second[pkg]
     }
 
     fun knownLabel(pkg: String): String? =
-        if (pkg == ownPackage) "Test Lab" else all().firstOrNull { it.packageName == pkg }?.label
+        if (pkg == ownPackage) "Test Lab" else snapshot().second[pkg]?.label
 }

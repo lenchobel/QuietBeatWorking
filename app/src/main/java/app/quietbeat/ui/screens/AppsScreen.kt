@@ -53,8 +53,8 @@ fun AppsScreen(padding: PaddingValues) {
     var draft by remember { mutableStateOf<Draft?>(null) }
 
     val profiles = remember(custom) { QuietBeat.profiles.all() }
-    val known = profiles.map { it.packageName }.toSet() + QuietBeat.appContext.packageName
-    val unknown = seen.filter { it !in known }.sorted()
+    val known = remember(profiles) { profiles.map { it.packageName }.toSet() + QuietBeat.appContext.packageName }
+    val unknown = remember(seen, known) { seen.filter { it !in known }.sorted() }
 
     LazyColumn(
         modifier = Modifier
@@ -101,17 +101,18 @@ fun AppsScreen(padding: PaddingValues) {
                 }
             }
             items(unknown, key = { "seen:$it" }) { pkg ->
+                val label = remember(pkg) { QuietBeat.labelFor(pkg) }
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = Sp.l).heightIn(min = 56.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        QuietBeat.labelFor(pkg),
+                        label,
                         style = MaterialTheme.typography.titleMedium,
                         color = QB.Ink,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(onClick = { draft = Draft(pkg, QuietBeat.labelFor(pkg)) }) {
+                    TextButton(onClick = { draft = Draft(pkg, label) }) {
                         Text("Add rule", style = MaterialTheme.typography.labelLarge, color = QB.Cobalt)
                     }
                 }

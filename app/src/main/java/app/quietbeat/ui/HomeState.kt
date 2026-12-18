@@ -1,7 +1,9 @@
 package app.quietbeat.ui
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import app.quietbeat.android.QuietBeat
 import app.quietbeat.ui.components.OrbMode
@@ -9,19 +11,26 @@ import app.quietbeat.ui.theme.QB
 
 /** What the app is doing right now, in one word. Drives the orb, the headline and the page color. */
 @Composable
-fun rememberHomeMode(): OrbMode {
-    val perms by rememberPermState()
-    val master by QuietBeat.settings.masterEnabled.observeAsState()
-    val muteUi by QuietBeat.muteUi.observeAsState()
-    val watching by QuietBeat.nowWatching.observeAsState()
-    return when {
-        !perms.listenerAccess -> OrbMode.Setup
-        !master -> OrbMode.Paused
-        muteUi.muted -> OrbMode.Muted
-        watching?.state == "Playing music" -> OrbMode.Music
-        else -> OrbMode.Listening
+fun rememberHomeModeState(): State<OrbMode> {
+    val perms = rememberPermState()
+    val master = QuietBeat.settings.masterEnabled.observeAsState()
+    val muteUi = QuietBeat.muteUi.observeAsState()
+    val watching = QuietBeat.nowWatching.observeAsState()
+    return remember {
+        derivedStateOf {
+            when {
+                !perms.value.listenerAccess -> OrbMode.Setup
+                !master.value -> OrbMode.Paused
+                muteUi.value.muted -> OrbMode.Muted
+                watching.value?.state == "Playing music" -> OrbMode.Music
+                else -> OrbMode.Listening
+            }
+        }
     }
 }
+
+@Composable
+fun rememberHomeMode(): OrbMode = rememberHomeModeState().value
 
 /** The page color. Cobalt means "an ad is muted, the room is quiet". */
 fun pageColor(mode: OrbMode?): Color = when (mode) {

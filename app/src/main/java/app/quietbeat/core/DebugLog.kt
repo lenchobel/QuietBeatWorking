@@ -8,19 +8,26 @@ import java.util.Locale
 object DebugLog {
     const val MAX_ENTRIES = 200
 
-    data class Entry(val timeMs: Long, val tag: String, val text: String)
+    data class Entry(val timeMs: Long, val tag: String, val text: String, val id: Long = 0L)
 
     val entries = Observable<List<Entry>>(emptyList())
 
     private val lock = Any()
     private val buffer = ArrayDeque<Entry>()
+    private var nextId = 0L
 
     fun add(tag: String, text: String) {
         synchronized(lock) {
-            buffer.addLast(Entry(System.currentTimeMillis(), tag, text))
+            buffer.addLast(Entry(System.currentTimeMillis(), tag, text, ++nextId))
             while (buffer.size > MAX_ENTRIES) buffer.removeFirst()
-            entries.set(buffer.toList())
+            if (entries.hasObservers()) entries.set(buffer.toList())
         }
+    }
+
+    /** Publishes the current buffered entries to observers (call when opening the log UI). */
+    fun sync() {
+        val snapshot = synchronized(lock) { buffer.toList() }
+        entries.set(snapshot)
     }
 
     fun clear() {

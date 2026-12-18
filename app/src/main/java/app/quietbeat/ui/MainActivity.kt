@@ -31,10 +31,11 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -43,7 +44,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import app.quietbeat.android.Permissions
 import app.quietbeat.android.QuietBeat
 import app.quietbeat.ui.components.paperGrain
@@ -86,19 +89,15 @@ fun AppRoot() {
     // The Lab is a developer tool. Regular users never see it unless it is unlocked in About.
     LaunchedEffect(dev) { if (!dev && tab == Tab.Lab) tab = Tab.Home }
 
-    val mode = rememberHomeMode()
-    val pageMode = if (tab == Tab.Home) mode else null
+    val modeState = rememberHomeModeState()
+    val pageMode by remember { derivedStateOf { if (tab == Tab.Home) modeState.value else null } }
     val page by animateColorAsState(pageColor(pageMode), tween(900), label = "page")
     val darkPage = isDarkPage(pageMode)
+    val view = LocalView.current
 
     // Status bar icons must be readable on whatever color the page is.
-    DisposableEffect(darkPage) {
-        activity.enableEdgeToEdge(
-            statusBarStyle = if (darkPage) SystemBarStyle.dark(AndroidColor.TRANSPARENT)
-            else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
-        )
-        onDispose { }
+    LaunchedEffect(darkPage) {
+        WindowCompat.getInsetsController(activity.window, view).isAppearanceLightStatusBars = !darkPage
     }
 
     BackHandler(enabled = showSetup || showAbout) {
@@ -139,7 +138,7 @@ fun AppRoot() {
         ) { padding: PaddingValues ->
             Crossfade(targetState = tab, animationSpec = tween(250), label = "tab") { current ->
                 when (current) {
-                    Tab.Home -> HomeScreen(padding, mode, onOpenSetup = { showSetup = true })
+                    Tab.Home -> HomeScreen(padding, modeState.value, onOpenSetup = { showSetup = true })
                     Tab.Apps -> AppsScreen(padding)
                     Tab.Lab -> LabScreen(padding)
                     Tab.Settings -> SettingsScreen(

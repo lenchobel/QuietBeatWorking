@@ -18,6 +18,8 @@ class Observable<T>(initial: T) {
 
     fun update(change: (T) -> T) = set(change(value))
 
+    fun hasObservers(): Boolean = listeners.isNotEmpty()
+
     /** Returns a function that stops observing. */
     fun observe(listener: (T) -> Unit): () -> Unit {
         listeners.add(listener)

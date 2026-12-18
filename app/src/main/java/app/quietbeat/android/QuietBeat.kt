@@ -13,6 +13,7 @@ import app.quietbeat.core.EngineListener
 import app.quietbeat.core.MuteEngine
 import app.quietbeat.core.Observable
 import app.quietbeat.core.Verdict
+import java.util.concurrent.ConcurrentHashMap
 
 class QuietBeatApp : Application() {
     override fun onCreate() {
@@ -50,6 +51,7 @@ object QuietBeat {
     val selfTestRunning = Observable(false)
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val labelCache = ConcurrentHashMap<String, String>()
     private var started = false
 
     fun init(app: Application) {
@@ -117,11 +119,14 @@ object QuietBeat {
     fun labelFor(pkg: String): String {
         if (pkg == SELF_TEST) return "Self-test"
         profiles.knownLabel(pkg)?.let { return it }
-        return try {
+        labelCache[pkg]?.let { return it }
+        val resolved = try {
             val pm = appContext.packageManager
             pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
         } catch (e: PackageManager.NameNotFoundException) {
             pkg
         }
+        labelCache[pkg] = resolved
+        return resolved
     }
 }

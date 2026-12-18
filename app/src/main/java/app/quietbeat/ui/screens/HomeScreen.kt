@@ -20,12 +20,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import app.quietbeat.android.QuietBeat
 import app.quietbeat.ui.components.Orb
 import app.quietbeat.ui.components.OrbMode
@@ -67,7 +71,9 @@ fun HomeScreen(padding: PaddingValues, mode: OrbMode, onOpenSetup: () -> Unit) {
                 )
     }
 
-    val todayCount = if (stats.dayKey == java.time.LocalDate.now().toString()) stats.todayAds else 0
+    val todayKey = remember { mutableStateOf(java.time.LocalDate.now().toString()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { todayKey.value = java.time.LocalDate.now().toString() }
+    val todayCount = if (stats.dayKey == todayKey.value) stats.todayAds else 0
     val todayShown by animateIntAsState(todayCount, tween(800), label = "today")
     val quietShown by animateIntAsState((stats.totalSilencedMs / 1000).toInt(), tween(900), label = "quiet")
 

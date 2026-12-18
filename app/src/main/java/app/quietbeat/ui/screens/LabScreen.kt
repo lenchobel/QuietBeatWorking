@@ -17,7 +17,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -45,12 +47,13 @@ fun LabScreen(padding: PaddingValues) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val entries by DebugLog.entries.observeAsState()
+    LaunchedEffect(Unit) { DebugLog.sync() }
     val labStatus by QuietBeat.lab.status.observeAsState()
     val tone by QuietBeat.lab.toneOn.observeAsState()
     val observeAll by QuietBeat.settings.observeAll.observeAsState()
     val showSongs by QuietBeat.settings.logSongNames.observeAsState()
     val testing by QuietBeat.selfTestRunning.observeAsState()
-    val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.US)
+    val timeFormat = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
 
     LazyColumn(
         modifier = Modifier
@@ -178,7 +181,7 @@ fun LabScreen(padding: PaddingValues) {
             }
         }
 
-        items(entries.asReversed()) { e ->
+        items(entries.asReversed(), key = { it.id }) { e ->
             Column(Modifier.fillMaxWidth().padding(horizontal = Sp.l, vertical = Sp.s)) {
                 Text(
                     "${timeFormat.format(Date(e.timeMs))}  ${e.tag}",
