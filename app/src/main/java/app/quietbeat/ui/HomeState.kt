@@ -1,27 +1,53 @@
 package app.quietbeat.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import app.quietbeat.android.QuietBeat
 import app.quietbeat.ui.components.OrbMode
 import app.quietbeat.ui.theme.QB
+import kotlinx.coroutines.delay
+
+/**
+ * True when Android reports listener access as granted, yet [app.quietbeat.android.SessionWatcherService]
+ * has not connected after a short grace window (for example due to Restricted Settings after an update).
+ */
+@Composable
+fun rememberListenerStalled(listenerAccess: Boolean, connected: Boolean, master: Boolean): State<Boolean> {
+    val stalled = remember { mutableStateOf(false) }
+    LaunchedEffect(listenerAccess, connected, master) {
+        if (!listenerAccess || connected || !master) {
+            stalled.value = false
+        } else {
+            stalled.value = false
+            delay(2_500L)
+            stalled.value = true
+        }
+    }
+    return stalled
+}
 
 /** What the app is doing right now, in one word. Drives the orb, the headline and the page color. */
 @Composable
 fun rememberHomeModeState(): State<OrbMode> {
     val perms = rememberPermState()
     val master = QuietBeat.settings.masterEnabled.observeAsState()
+    val connected = QuietBeat.serviceConnected.observeAsState()
+    val permissionError = QuietBeat.permissionError.observeAsState()
     val muteUi = QuietBeat.muteUi.observeAsState()
     val watching = QuietBeat.nowWatching.observeAsState()
+    val stalled = rememberListenerStalled(perms.value.listenerAccess, connected.value, master.value)
     return remember {
         derivedStateOf {
             when {
-                !perms.value.listenerAccess -> OrbMode.Setup
+                !perms.value.listenerAccess || permissionError.value || stalled.value -> OrbMode.Setup
                 !master.value -> OrbMode.Paused
                 muteUi.value.muted -> OrbMode.Muted
+                !connected.value -> OrbMode.Paused
                 watching.value?.state == "Playing music" -> OrbMode.Music
                 else -> OrbMode.Listening
             }

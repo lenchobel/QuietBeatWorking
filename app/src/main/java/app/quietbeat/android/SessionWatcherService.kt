@@ -34,16 +34,25 @@ class SessionWatcherService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
-        QuietBeat.serviceConnected.set(true)
-        DebugLog.add("service", "Notification listener connected")
         val mgr = getSystemService(MediaSessionManager::class.java)
         manager = mgr
+        if (mgr == null) {
+            QuietBeat.serviceConnected.set(false)
+            QuietBeat.permissionError.set(true)
+            DebugLog.add("service", "MediaSessionManager unavailable")
+            return
+        }
         try {
             mgr.addOnActiveSessionsChangedListener(sessionsListener, component, handler)
         } catch (e: SecurityException) {
+            QuietBeat.serviceConnected.set(false)
+            QuietBeat.permissionError.set(true)
             DebugLog.add("service", "Android refused media session access: ${e.message}")
             return
         }
+        QuietBeat.permissionError.set(false)
+        QuietBeat.serviceConnected.set(true)
+        DebugLog.add("service", "Notification listener connected")
         val s = QuietBeat.settings
         unsubscribe += s.masterEnabled.observe { resync() }
         unsubscribe += s.enabledPackages.observe { resync() }
@@ -92,6 +101,8 @@ class SessionWatcherService : NotificationListenerService() {
         try {
             handleSessions(mgr.getActiveSessions(component))
         } catch (e: SecurityException) {
+            QuietBeat.serviceConnected.set(false)
+            QuietBeat.permissionError.set(true)
             DebugLog.add("service", "Could not read media sessions: ${e.message}")
         }
     }

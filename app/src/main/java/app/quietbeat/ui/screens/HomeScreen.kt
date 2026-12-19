@@ -48,6 +48,7 @@ fun HomeScreen(padding: PaddingValues, mode: OrbMode, onOpenSetup: () -> Unit) {
     val perms by rememberPermState()
     val master by QuietBeat.settings.masterEnabled.observeAsState()
     val connected by QuietBeat.serviceConnected.observeAsState()
+    val permissionError by QuietBeat.permissionError.observeAsState()
     val muteUi by QuietBeat.muteUi.observeAsState()
     val watching by QuietBeat.nowWatching.observeAsState()
     val stats by QuietBeat.stats.stats.observeAsState()
@@ -57,18 +58,23 @@ fun HomeScreen(padding: PaddingValues, mode: OrbMode, onOpenSetup: () -> Unit) {
 
     val (headline, sub) = when (mode) {
         OrbMode.Setup ->
-            "One more step." to "Allow notification access so QuietBeat can tell when an ad starts."
+            if (!perms.listenerAccess) {
+                "One more step." to "Allow notification access so QuietBeat can tell when an ad starts."
+            } else {
+                "Finish setup." to "Android has not connected QuietBeat's listener yet. Open setup to allow access or toggle it off and back on."
+            }
         OrbMode.Paused ->
-            "Paused." to "Ads play normally until you resume."
+            if (!master) {
+                "Paused." to "Ads play normally until you resume."
+            } else {
+                "Waking up." to "Connecting to Android so QuietBeat can hear your player..."
+            }
         OrbMode.Muted ->
             "Ad muted." to "${muteUi.by ?: "An app"} is playing an ad. Your sound comes back with the music."
         OrbMode.Music ->
             "Listening." to "${watching?.label ?: "Your player"} is playing music."
         OrbMode.Listening ->
-            "Listening for ads." to (
-                if (perms.listenerAccess && !connected) "Waking up. This can take a few seconds."
-                else "Nothing is playing right now."
-                )
+            "Listening for ads." to "Nothing is playing right now."
     }
 
     val todayKey = remember { mutableStateOf(java.time.LocalDate.now().toString()) }
@@ -106,7 +112,7 @@ fun HomeScreen(padding: PaddingValues, mode: OrbMode, onOpenSetup: () -> Unit) {
         Spacer(Modifier.weight(1f))
 
         when {
-            !perms.listenerAccess -> QBButton(
+            mode == OrbMode.Setup || !perms.listenerAccess || permissionError -> QBButton(
                 "Finish setup", onClick = onOpenSetup,
                 modifier = Modifier.fillMaxWidth(),
                 fill = QB.Vermilion, content = QB.Paper,

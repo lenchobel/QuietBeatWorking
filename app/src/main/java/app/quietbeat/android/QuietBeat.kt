@@ -44,6 +44,7 @@ object QuietBeat {
         private set
 
     val serviceConnected = Observable(false)
+    val permissionError = Observable(false)
     val muteUi = Observable(MuteUi())
     val nowWatching = Observable<NowWatching?>(null)
     val seenApps = Observable<Set<String>>(emptySet())
@@ -95,6 +96,9 @@ object QuietBeat {
                 engine.reset("QuietBeat was paused")
                 nowWatching.set(null)
             }
+        }
+        if (Permissions.hasListenerAccess(appContext)) {
+            Permissions.requestRebind(appContext)
         }
         DebugLog.add("app", "QuietBeat started")
     }

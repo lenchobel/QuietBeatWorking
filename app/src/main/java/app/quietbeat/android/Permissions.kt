@@ -1,5 +1,6 @@
 package app.quietbeat.android
 
+import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -7,19 +8,34 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import android.service.notification.NotificationListenerService
 
 object Permissions {
     data class State(val listenerAccess: Boolean, val batteryExempt: Boolean) {
         val ready: Boolean get() = listenerAccess
     }
 
+    fun listenerComponent(context: Context): ComponentName =
+        ComponentName(context, SessionWatcherService::class.java)
+
     fun read(context: Context) = State(hasListenerAccess(context), isBatteryExempt(context))
 
     fun hasListenerAccess(context: Context): Boolean {
+        val component = listenerComponent(context)
+        val nm = context.getSystemService(NotificationManager::class.java)
+        if (nm != null) return nm.isNotificationListenerAccessGranted(component)
         val flat = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners") ?: return false
         return flat.split(":")
             .mapNotNull { ComponentName.unflattenFromString(it) }
-            .any { it.packageName == context.packageName }
+            .any { it == component }
+    }
+
+    fun requestRebind(context: Context) {
+        try {
+            NotificationListenerService.requestRebind(listenerComponent(context))
+        } catch (_: Exception) {
+            // System ignores or refuses rebind when listener access is not granted.
+        }
     }
 
     fun isBatteryExempt(context: Context): Boolean =

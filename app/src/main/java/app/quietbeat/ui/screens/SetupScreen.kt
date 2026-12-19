@@ -34,8 +34,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.quietbeat.android.Permissions
+import app.quietbeat.android.QuietBeat
 import app.quietbeat.ui.components.QBButton
 import app.quietbeat.ui.components.paperGrain
+import app.quietbeat.ui.observeAsState
 import app.quietbeat.ui.rememberPermState
 import app.quietbeat.ui.theme.QB
 import app.quietbeat.ui.theme.Sp
@@ -44,6 +46,9 @@ import app.quietbeat.ui.theme.Sp
 fun SetupScreen(onClose: () -> Unit) {
     val context = LocalContext.current
     val perms by rememberPermState()
+    val connected by QuietBeat.serviceConnected.observeAsState()
+    val permissionError by QuietBeat.permissionError.observeAsState()
+    val step1Done = perms.listenerAccess && connected && !permissionError
 
     Box(Modifier.fillMaxSize().background(QB.Paper).paperGrain()) {
         Column(
@@ -61,19 +66,37 @@ fun SetupScreen(onClose: () -> Unit) {
 
             Step(
                 number = 1,
-                done = perms.listenerAccess,
+                done = step1Done,
                 title = "Allow notification access",
                 body = "This is how Android lets an app see what your music player is doing. QuietBeat uses it to notice ads and for nothing else. " +
                     "It ignores your notifications and only watches the music apps you switch on.",
             ) {
-                if (perms.listenerAccess) {
+                if (step1Done) {
                     Text("Allowed", style = MaterialTheme.typography.labelLarge, color = QB.Cobalt)
                 } else {
-                    QBButton(
-                        "Open settings",
-                        onClick = { open(context, Permissions.accessIntent(context), Permissions.generalAccessIntent()) },
-                        fill = QB.Vermilion,
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(Sp.s)) {
+                        if (perms.listenerAccess) {
+                            Text(
+                                if (permissionError) {
+                                    "Android blocked media session access. Allow restricted settings in step 2, then toggle access off and back on."
+                                } else {
+                                    "Waiting for Android to connect. If it stays here, open settings and toggle access off and back on."
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = QB.Vermilion,
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(Sp.s), verticalAlignment = Alignment.CenterVertically) {
+                            QBButton(
+                                "Open settings",
+                                onClick = { open(context, Permissions.accessIntent(context), Permissions.generalAccessIntent()) },
+                                fill = QB.Vermilion,
+                            )
+                            TextButton(onClick = { open(context, Permissions.generalAccessIntent()) }) {
+                                Text("All access", style = MaterialTheme.typography.labelLarge, color = QB.Cobalt)
+                            }
+                        }
+                    }
                 }
             }
 
@@ -106,11 +129,11 @@ fun SetupScreen(onClose: () -> Unit) {
 
             Spacer(Modifier.height(Sp.s))
             QBButton(
-                if (perms.listenerAccess) "Done" else "Not now",
+                if (step1Done) "Done" else "Not now",
                 onClick = onClose,
                 modifier = Modifier.fillMaxWidth(),
-                fill = if (perms.listenerAccess) QB.Cobalt else QB.PaperDeep,
-                content = if (perms.listenerAccess) QB.Paper else QB.Ink,
+                fill = if (step1Done) QB.Cobalt else QB.PaperDeep,
+                content = if (step1Done) QB.Paper else QB.Ink,
             )
             Spacer(Modifier.height(Sp.xl))
         }

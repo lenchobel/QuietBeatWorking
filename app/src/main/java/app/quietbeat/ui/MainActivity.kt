@@ -47,6 +47,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import app.quietbeat.android.Permissions
 import app.quietbeat.android.QuietBeat
 import app.quietbeat.ui.components.paperGrain
@@ -88,6 +90,13 @@ fun AppRoot() {
 
     // The Lab is a developer tool. Regular users never see it unless it is unlocked in About.
     LaunchedEffect(dev) { if (!dev && tab == Tab.Lab) tab = Tab.Home }
+
+    // Ask Android to rebind the listener on return from Settings or after an app update.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (Permissions.hasListenerAccess(context) && !QuietBeat.serviceConnected.value) {
+            Permissions.requestRebind(context)
+        }
+    }
 
     val modeState = rememberHomeModeState()
     val pageMode by remember { derivedStateOf { if (tab == Tab.Home) modeState.value else null } }
