@@ -1,4 +1,4 @@
-- Renamed app to BeatVeil with standalone app ID et.regdigest.beatveil
+- Renamed app to BeatVeil with standalone app ID io.github.lenchobel.beatveil
 - Initial BeatVeil release (1.0.1)
 - Automatic ad muting with Zero-leak transition tracking
 - Per-app controls, custom rules, Quick Settings tile, and developer Lab

@@ -5,7 +5,7 @@ set -e
 cd "$(dirname "$0")"
 SRC=../../app/src
 kotlinc shim/org/junit/*.kt shim/Runner.kt \
-  $SRC/main/java/et/regdigest/beatveil/core/*.kt \
-  $SRC/test/java/et/regdigest/beatveil/core/*.kt \
+  $SRC/main/java/io/github/lenchobel/beatveil/core/*.kt \
+  $SRC/test/java/io/github/lenchobel/beatveil/core/*.kt \
   -include-runtime -d /tmp/beatveil-core-tests.jar
-java -cp /tmp/beatveil-core-tests.jar RunnerKt et.regdigest.beatveil.core.AdDetectorTest et.regdigest.beatveil.core.MuteEngineTest et.regdigest.beatveil.core.HoldPolicyTest
+java -cp /tmp/beatveil-core-tests.jar RunnerKt io.github.lenchobel.beatveil.core.AdDetectorTest io.github.lenchobel.beatveil.core.MuteEngineTest io.github.lenchobel.beatveil.core.HoldPolicyTest

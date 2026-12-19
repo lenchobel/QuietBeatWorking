@@ -1,0 +1,248 @@
+package io.github.lenchobel.beatveil.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import io.github.lenchobel.beatveil.android.BeatVeil
+import io.github.lenchobel.beatveil.core.AppProfile
+import io.github.lenchobel.beatveil.core.ProfileTier
+import io.github.lenchobel.beatveil.ui.components.QBButton
+import io.github.lenchobel.beatveil.ui.components.QBRule
+import io.github.lenchobel.beatveil.ui.components.QBTag
+import io.github.lenchobel.beatveil.ui.components.qbSwitchColors
+import io.github.lenchobel.beatveil.ui.observeAsState
+import io.github.lenchobel.beatveil.ui.theme.QB
+import io.github.lenchobel.beatveil.ui.theme.Sp
+
+private data class Draft(val pkg: String = "", val label: String = "")
+
+@Composable
+fun AppsScreen(padding: PaddingValues) {
+    val enabled by BeatVeil.settings.enabledPackages.observeAsState()
+    val custom by BeatVeil.settings.customProfiles.observeAsState()
+    val seen by BeatVeil.seenApps.observeAsState()
+    var draft by remember { mutableStateOf<Draft?>(null) }
+
+    val profiles = remember(custom) { BeatVeil.profiles.all() }
+    val known = remember(profiles) { profiles.map { it.packageName }.toSet() + BeatVeil.appContext.packageName }
+    val unknown = remember(seen, known) { seen.filter { it !in known }.sorted() }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding()),
+        contentPadding = PaddingValues(top = Sp.m, bottom = Sp.l),
+    ) {
+        item {
+            Column(Modifier.padding(horizontal = Sp.l)) {
+                Text("Apps", style = MaterialTheme.typography.headlineMedium, color = QB.Ink)
+                Spacer(Modifier.height(Sp.xs))
+                Text(
+                    "BeatVeil only listens to the apps you switch on.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = QB.InkSoft,
+                )
+                Spacer(Modifier.height(Sp.m))
+                QBRule()
+            }
+        }
+
+        items(profiles, key = { it.packageName }) { profile ->
+            AppRow(
+                profile = profile,
+                on = profile.packageName in enabled,
+                heard = profile.packageName in seen,
+                onToggle = { BeatVeil.settings.setEnabled(profile.packageName, it) },
+                onRemove = if (profile.tier == ProfileTier.CUSTOM) {
+                    { BeatVeil.settings.removeCustom(profile.packageName) }
+                } else null,
+            )
+            QBRule(Modifier.padding(horizontal = Sp.l))
+        }
+
+        if (unknown.isNotEmpty()) {
+            item {
+                Column(Modifier.padding(start = Sp.l, end = Sp.l, top = Sp.xl, bottom = Sp.xs)) {
+                    Text("Also playing here", style = MaterialTheme.typography.titleLarge, color = QB.Ink)
+                    Text(
+                        "Music apps BeatVeil noticed but has no rules for. Add one if you know how the app marks its ads.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = QB.InkSoft,
+                    )
+                }
+            }
+            items(unknown, key = { "seen:$it" }) { pkg ->
+                val label = remember(pkg) { BeatVeil.labelFor(pkg) }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = Sp.l).heightIn(min = 56.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = QB.Ink,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { draft = Draft(pkg, label) }) {
+                        Text("Add rule", style = MaterialTheme.typography.labelLarge, color = QB.Cobalt)
+                    }
+                }
+            }
+        }
+
+        item {
+            QBButton(
+                "Add an app by package name",
+                onClick = { draft = Draft() },
+                modifier = Modifier.padding(start = Sp.l, end = Sp.l + 4.dp, top = Sp.xl).fillMaxWidth(),
+                fill = QB.Mustard,
+                content = QB.Ink,
+            )
+        }
+    }
+
+    draft?.let { d ->
+        AddAppDialog(
+            initial = d,
+            onDismiss = { draft = null },
+            onSave = { profile ->
+                BeatVeil.settings.addCustom(profile)
+                draft = null
+            },
+        )
+    }
+}
+
+@Composable
+private fun AppRow(profile: AppProfile, on: Boolean, heard: Boolean, onToggle: (Boolean) -> Unit, onRemove: (() -> Unit)?) {
+    var open by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = Sp.l, vertical = Sp.m)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = Sp.m)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Sp.s)) {
+                    Text(profile.label, style = MaterialTheme.typography.titleMedium, color = QB.Ink)
+                    when (profile.tier) {
+                        ProfileTier.CORE -> QBTag("MAIN", QB.Mustard)
+                        ProfileTier.EXPERIMENTAL -> QBTag("EXPERIMENTAL", QB.PaperDeep)
+                        ProfileTier.CUSTOM -> QBTag("YOURS", QB.Vermilion, content = QB.Paper)
+                        ProfileTier.LAB -> Unit
+                    }
+                }
+                if (heard) {
+                    Spacer(Modifier.height(Sp.xs))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Spacer(Modifier.size(8.dp).background(QB.Cobalt, CircleShape))
+                        Text(
+                            "  Heard on this phone",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = QB.InkSoft,
+                        )
+                    }
+                }
+            }
+            Switch(checked = on, onCheckedChange = onToggle, colors = qbSwitchColors())
+        }
+        AnimatedVisibility(open) {
+            Column(Modifier.padding(top = Sp.s)) {
+                val text = when (profile.tier) {
+                    ProfileTier.CORE -> "BeatVeil watches the playing-now info and mutes when the app marks an item as an ad."
+                    ProfileTier.EXPERIMENTAL -> "This app may not mark its ads in a way BeatVeil can see, so some ads may still get through."
+                    ProfileTier.CUSTOM -> "Your own rule."
+                    ProfileTier.LAB -> ""
+                }
+                Text(text, style = MaterialTheme.typography.bodyMedium, color = QB.InkSoft)
+                if (onRemove != null) {
+                    TextButton(onClick = onRemove) {
+                        Text("Remove this app", style = MaterialTheme.typography.labelLarge, color = QB.Vermilion)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddAppDialog(initial: Draft, onDismiss: () -> Unit, onSave: (AppProfile) -> Unit) {
+    var pkg by remember { mutableStateOf(initial.pkg) }
+    var label by remember { mutableStateOf(initial.label) }
+    var title by remember { mutableStateOf("") }
+    var idPrefix by remember { mutableStateOf("") }
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = QB.Ink,
+        unfocusedBorderColor = QB.InkSoft,
+        cursorColor = QB.Ink,
+        focusedLabelColor = QB.Ink,
+        unfocusedLabelColor = QB.InkSoft,
+        focusedTextColor = QB.Ink,
+        unfocusedTextColor = QB.Ink,
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = QB.Paper,
+        title = { Text("Add an app", style = MaterialTheme.typography.titleLarge, color = QB.Ink) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Sp.s)) {
+                Text(
+                    "BeatVeil always checks Android's standard ad mark. Add a title or ID rule if the app marks ads another way.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = QB.InkSoft,
+                )
+                OutlinedTextField(pkg, { pkg = it }, label = { Text("Package name") }, singleLine = true, colors = fieldColors)
+                OutlinedTextField(label, { label = it }, label = { Text("Name") }, singleLine = true, colors = fieldColors)
+                OutlinedTextField(title, { title = it }, label = { Text("Ad title (optional)") }, singleLine = true, colors = fieldColors)
+                OutlinedTextField(idPrefix, { idPrefix = it }, label = { Text("Ad ID starts with (optional)") }, singleLine = true, colors = fieldColors)
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = pkg.isNotBlank(),
+                onClick = {
+                    val p = pkg.trim()
+                    onSave(
+                        AppProfile(
+                            packageName = p,
+                            label = label.trim().ifEmpty { p },
+                            tier = ProfileTier.CUSTOM,
+                            idPrefixes = listOfNotNull(idPrefix.trim().ifEmpty { null }),
+                            titleKeywords = listOfNotNull(title.trim().ifEmpty { null }),
+                            note = "Your own rule.",
+                        ),
+                    )
+                },
+            ) { Text("Add", style = MaterialTheme.typography.labelLarge, color = QB.Cobalt) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel", style = MaterialTheme.typography.labelLarge, color = QB.InkSoft) }
+        },
+    )
+}

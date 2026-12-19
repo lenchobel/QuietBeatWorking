@@ -11,7 +11,7 @@ Spotify first, other apps as opt-in extras. No account, no internet permission, 
 | Android layer and Compose UI | Compiled and **tested on a real Samsung SM-M236L (Android 14)**. |
 | Release build | `gradlew assembleRelease` succeeds (`minSdk 29`, `compileSdk`/`targetSdk 36`). |
 | Lab smoke tests | Verified on device: setup, notification access, fake ad detection (flag, ID, title), lookalike song not muted, pause/restore, cast guard on/off, 5-second mute self-test, and Zero-leak hold/restore. |
-| Spotify's real ad signals | Rules come from public reverse-engineering notes (see `docs/DETECTION_NOTES.md`). A real Spotify Free ad was not re-checked for the 1.0.1 build. Use Lab > Log to confirm on your phone. |
+| Spotify's real ad signals | Rules come from public reverse-engineering notes (see `docs/DETECTION_NOTES.md`). A real Spotify Free ad was not re-checked for the 1.0.2 build. Use Lab > Log to confirm on your phone. |
 
 ## Build and run
 
@@ -49,7 +49,7 @@ Cream paper, ink, vermilion, cobalt and mustard. No gradients, no neon. Fonts: Y
 ## Map
 
 ```
-app/src/main/java/et/regdigest/beatveil/
+app/src/main/java/io/github/lenchobel/beatveil/
   core/      pure Kotlin, unit tested: AdDetector, MuteEngine, profiles, log, Observable
   android/   SessionWatcherService, AndroidVolumeController, stores, LabPlayer, tile, permissions
   ui/        Compose: theme + fonts, button kit, Orb, Home, Apps, Lab, Settings, Setup, About

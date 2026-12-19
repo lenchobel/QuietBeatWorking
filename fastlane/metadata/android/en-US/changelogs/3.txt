@@ -1,0 +1,2 @@
+- Moved app ID to io.github.lenchobel.beatveil
+- Kept BeatVeil 1.0.1 features unchanged

@@ -15,15 +15,15 @@ val keystoreProperties = Properties().apply {
 }
 
 android {
-    namespace = "et.regdigest.beatveil"
+    namespace = "io.github.lenchobel.beatveil"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "et.regdigest.beatveil"
+        applicationId = "io.github.lenchobel.beatveil"
         minSdk = 29
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
     }
 
     signingConfigs {
