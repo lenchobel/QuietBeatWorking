@@ -1,13 +1,13 @@
 # Detection notes
 
-What QuietBeat relies on, and how sure we are.
+What BeatVeil relies on, and how sure we are.
 
 ## Confirmed in Android's documentation
 - An app enabled as a notification listener can read other apps' media sessions (`MediaSessionManager.getActiveSessions`).
 - Android defines a standard metadata key for "this item is an advertisement": `android.media.metadata.ADVERTISEMENT`.
 - `AudioManager.adjustStreamVolume` with `ADJUST_MUTE` / `ADJUST_UNMUTE` is the supported way to mute a stream. `setStreamMute` is deprecated.
 
-## Reported by other open-source ad muters, NOT confirmed by the author of QuietBeat
+## Reported by other open-source ad muters, NOT confirmed by the author of BeatVeil
 Hush, Hushify and SpotiFade report that Spotify's session marks an ad in one or more of these ways:
 1. The `ADVERTISEMENT` flag is set to 1.
 2. The media ID starts with `spotify:ad:`.

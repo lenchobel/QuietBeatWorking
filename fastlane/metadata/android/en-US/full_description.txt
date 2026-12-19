@@ -1,4 +1,4 @@
-QuietBeat watches Android's active media sessions for music apps you enable, mutes the media stream when an ad plays, and gently restores your volume when music returns.
+BeatVeil watches Android's active media sessions for music apps you enable, mutes the media stream when an ad plays, and gently restores your volume when music returns.
 
 Features:
 - Zero-leak mode: briefly silences the end of tracks and loading transitions so ad audio does not slip out before metadata updates.
