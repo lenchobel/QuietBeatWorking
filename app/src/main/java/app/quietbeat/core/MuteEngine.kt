@@ -204,16 +204,18 @@ class MuteEngine(
     }
 
     private fun startMute(pkg: String, newKind: Kind) {
-        if (volume.isMuted() || volume.index() <= 0) {
+        val currentIndex = volume.index()
+        if (currentIndex <= 0 || volume.isMuted()) {
             if (newKind == Kind.AD && !skipLogged) {
                 skipLogged = true
                 log("Ad from $pkg, but your volume is already off. Nothing to do.")
             }
             return
         }
-        savedIndex = volume.index()
-        marker.save(savedIndex)
+        savedIndex = currentIndex
+        // Mute audio before flushing the disk crash-marker so storage fsync latency cannot leak ad sound.
         volume.mute()
+        marker.save(savedIndex)
         isMuted = true
         userOverrode = false
         mutedBy = pkg

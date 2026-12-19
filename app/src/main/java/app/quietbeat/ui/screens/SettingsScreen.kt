@@ -79,9 +79,9 @@ fun SettingsScreen(padding: PaddingValues, onOpenSetup: () -> Unit, onOpenAbout:
                     SliderRow(
                         title = "How early",
                         value = lead,
-                        range = 300f..1500f,
+                        range = 300f..3000f,
                         label = "${"%.1f".format(lead / 1000f)} s",
-                        hint = "Longer is safer against leaks. Shorter clips less of your songs.",
+                        hint = "Longer is safer against leaks (especially with crossfade). Shorter clips less of your songs.",
                     ) { QuietBeat.settings.setEdgeLead(it) }
                 }
                 SwitchRow(

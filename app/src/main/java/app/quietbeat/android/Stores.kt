@@ -40,7 +40,7 @@ class SettingsStore(context: Context) {
     val watchdogMin = Observable(prefs.getInt("watchdog_min", 3))
     val observeAll = Observable(prefs.getBoolean("observe_all", false))
     val zeroLeak = Observable(prefs.getBoolean("zero_leak", true))
-    val edgeLeadMs = Observable(prefs.getInt("edge_lead_ms", 800))
+    val edgeLeadMs = Observable(prefs.getInt("edge_lead_ms", 1500))
     val devMode = Observable(prefs.getBoolean("dev_mode", false))
     val logSongNames = Observable(prefs.getBoolean("log_song_names", false))
     val enabledPackages = Observable<Set<String>>(loadEnabled())

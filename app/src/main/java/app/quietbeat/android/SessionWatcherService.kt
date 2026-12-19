@@ -149,6 +149,7 @@ class SessionWatcherService : NotificationListenerService() {
         val pkg: String = controller.packageName
         private var lastKey: String? = null
         private var edgeTimer: Runnable? = null
+        private val holdTracker = HoldPolicy.Tracker()
 
         fun attach() = controller.registerCallback(this, handler)
 
@@ -159,6 +160,7 @@ class SessionWatcherService : NotificationListenerService() {
 
         fun detach() {
             cancelEdgeTimer()
+            holdTracker.reset()
             try {
                 controller.unregisterCallback(this)
             } catch (_: Exception) {
@@ -210,9 +212,9 @@ class SessionWatcherService : NotificationListenerService() {
                 unmuteDelayMs = QuietBeat.settings.unmuteDelayMs.value.toLong(),
             )
 
-            // Zero-leak mode: be quiet just before a song ends and while the player loads the next
-            // item, so the first instant of an ad can never be heard.
-            val decision = HoldPolicy.decide(
+            // Zero-leak mode: be quiet just before a song ends and while the player transitions,
+            // bridging brief inactive gaps and metadata lag so the first instant of an ad cannot leak.
+            val decision = holdTracker.evaluate(
                 snapshot,
                 result.verdict,
                 QuietBeat.settings.zeroLeak.value,

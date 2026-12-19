@@ -18,6 +18,7 @@ class AndroidVolumeController(context: Context) : VolumeController {
     private val handler = Handler(Looper.getMainLooper())
     private var fade: Runnable? = null
     private var viaZero = false
+    private var useZeroFallback = false
 
     override fun isMuted(): Boolean =
         audio.isStreamMute(STREAM) || (viaZero && audio.getStreamVolume(STREAM) == 0)
@@ -27,19 +28,28 @@ class AndroidVolumeController(context: Context) : VolumeController {
     override fun mute() {
         cancelFade()
         viaZero = false
+        if (useZeroFallback) {
+            setZero()
+            return
+        }
         try {
             audio.adjustStreamVolume(STREAM, AudioManager.ADJUST_MUTE, 0)
         } catch (e: SecurityException) {
             DebugLog.add("volume", "ADJUST_MUTE was refused: ${e.message}")
         }
         if (!audio.isStreamMute(STREAM)) {
-            try {
-                audio.setStreamVolume(STREAM, 0, 0)
-                viaZero = true
-                DebugLog.add("volume", "This phone did not report a mute, so volume 0 was used instead.")
-            } catch (e: SecurityException) {
-                DebugLog.add("volume", "Could not mute at all: ${e.message}")
-            }
+            useZeroFallback = true
+            setZero()
+            DebugLog.add("volume", "This phone did not report a mute, so volume 0 was used instead.")
+        }
+    }
+
+    private fun setZero() {
+        try {
+            audio.setStreamVolume(STREAM, 0, 0)
+            viaZero = true
+        } catch (e: SecurityException) {
+            DebugLog.add("volume", "Could not mute at all: ${e.message}")
         }
     }
 
