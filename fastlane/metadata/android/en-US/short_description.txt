@@ -1,0 +1,1 @@
+Mutes music-app ads automatically and brings your volume back for songs.

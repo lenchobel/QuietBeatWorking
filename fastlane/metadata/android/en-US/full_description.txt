@@ -1,0 +1,7 @@
+QuietBeat watches Android's active media sessions for music apps you enable, mutes the media stream when an ad plays, and gently restores your volume when music returns.
+
+Features:
+- Zero-leak mode: briefly silences the end of tracks and loading transitions so ad audio does not slip out before metadata updates.
+- Configurable lead time, unmute delay, fade-in, safety timeout, and cast guard.
+- Custom app rules and Quick Settings tile to pause or resume anytime.
+- Privacy first: no INTERNET permission, no microphone, no audio recording, no accounts, no trackers. Notification access is used strictly to read media session state for apps you turn on.

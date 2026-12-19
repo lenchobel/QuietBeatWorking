@@ -1,0 +1,3 @@
+- Initial release (1.0.0)
+- Automatic ad muting with Zero-leak transition tracking
+- Per-app controls, custom rules, Quick Settings tile, and developer Lab
