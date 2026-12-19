@@ -9,4 +9,4 @@ QuietBeat does not collect, store off the phone, share or sell any data.
 - **No accounts, no analytics, no crash reporting, no ads.**
 - **Not affiliated** with Spotify or any other music service.
 
-Contact: add your email here before publishing.
+Contact: Bevisionary1st@gmail.com
