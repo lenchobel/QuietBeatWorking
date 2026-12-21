@@ -13,16 +13,23 @@ object DefaultProfiles {
         label = "Spotify",
         tier = ProfileTier.CORE,
         enabledByDefault = true,
-        idPrefixes = listOf("spotify:ad:"),
-        titleKeywords = listOf("Advertisement"),
-        artistKeywords = listOf("Spotify"),
-        note = "Looks for the ad flag, ad IDs and 'Advertisement' titles.",
+        idPrefixes = listOf("spotify:ad:", "ad:"),
+        titleKeywords = listOf("Advertisement", "Spotify", "Spotify Free", "Sponsored", "Audio Ad"),
+        artistKeywords = listOf("Spotify", "Spotify Free", "Advertisement", "Spotify Ad"),
+        note = "Looks for the ad flag, ad IDs and Spotify ad titles.",
     )
 
-    private fun experimental(pkg: String, label: String) = AppProfile(
+    private fun experimental(
+        pkg: String,
+        label: String,
+        titleKeywords: List<String> = emptyList(),
+        artistKeywords: List<String> = emptyList(),
+    ) = AppProfile(
         packageName = pkg,
         label = label,
         tier = ProfileTier.EXPERIMENTAL,
+        titleKeywords = titleKeywords,
+        artistKeywords = artistKeywords,
         note = "Looks for Android's standard ad flag only. Unconfirmed for this app.",
     )
 
@@ -30,9 +37,9 @@ object DefaultProfiles {
         packageName = "com.spotify.lite",
         label = "Spotify Lite",
         tier = ProfileTier.EXPERIMENTAL,
-        idPrefixes = listOf("spotify:ad:"),
-        titleKeywords = listOf("Advertisement"),
-        artistKeywords = listOf("Spotify"),
+        idPrefixes = listOf("spotify:ad:", "ad:"),
+        titleKeywords = listOf("Advertisement", "Spotify", "Spotify Free", "Sponsored", "Audio Ad"),
+        artistKeywords = listOf("Spotify", "Spotify Free", "Advertisement", "Spotify Ad"),
         note = "Same rules as Spotify. Unconfirmed for the Lite app.",
     )
 
@@ -40,9 +47,19 @@ object DefaultProfiles {
         spotify,
         spotifyLite,
         experimental("com.pandora.android", "Pandora"),
-        experimental("com.soundcloud.android", "SoundCloud"),
+        experimental(
+            "com.soundcloud.android",
+            "SoundCloud",
+            titleKeywords = listOf("Advertisement", "Audio Ad", "Sponsored"),
+            artistKeywords = listOf("SoundCloud", "Advertisement"),
+        ),
         experimental("deezer.android.app", "Deezer"),
-        experimental("com.google.android.apps.youtube.music", "YouTube Music"),
+        experimental(
+            "com.google.android.apps.youtube.music",
+            "YouTube Music",
+            titleKeywords = listOf("Advertisement", "Audio Ad", "Sponsored"),
+            artistKeywords = listOf("YouTube", "YouTube Music", "Advertisement"),
+        ),
         experimental("com.amazon.mp3", "Amazon Music"),
         experimental("tunein.player", "TuneIn Radio"),
         experimental("com.clearchannel.iheartradio.controller", "iHeart"),

@@ -24,8 +24,11 @@ fun rememberListenerStalled(listenerAccess: Boolean, connected: Boolean, master:
             stalled.value = false
         } else {
             stalled.value = false
+            BeatVeil.syncAccess()
+            delay(1_500L)
+            if (!BeatVeil.serviceConnected.value) BeatVeil.syncAccess()
             delay(2_500L)
-            stalled.value = true
+            stalled.value = !BeatVeil.serviceConnected.value
         }
     }
     return stalled

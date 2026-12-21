@@ -23,7 +23,16 @@ object Permissions {
     fun hasListenerAccess(context: Context): Boolean {
         val component = listenerComponent(context)
         val nm = context.getSystemService(NotificationManager::class.java)
-        if (nm != null) return nm.isNotificationListenerAccessGranted(component)
+        val grantedByNm = if (nm != null) {
+            try {
+                nm.isNotificationListenerAccessGranted(component)
+            } catch (_: Exception) {
+                false
+            }
+        } else {
+            false
+        }
+        if (grantedByNm) return true
         val flat = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners") ?: return false
         return flat.split(":")
             .mapNotNull { ComponentName.unflattenFromString(it) }

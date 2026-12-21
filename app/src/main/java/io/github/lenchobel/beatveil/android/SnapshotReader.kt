@@ -24,11 +24,12 @@ object SnapshotReader {
         val position = ps?.position?.takeIf { it >= 0L }
         return Snapshot(
             packageName = c.packageName,
-            mediaId = md?.getString(MediaMetadata.METADATA_KEY_MEDIA_ID),
-            title = md?.getString(MediaMetadata.METADATA_KEY_TITLE)
-                ?: md?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE),
-            artist = md?.getString(MediaMetadata.METADATA_KEY_ARTIST)
-                ?: md?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE),
+            mediaId = md?.getString(MediaMetadata.METADATA_KEY_MEDIA_ID)?.takeUnless { it.isBlank() },
+            title = md?.getString(MediaMetadata.METADATA_KEY_TITLE)?.takeUnless { it.isBlank() }
+                ?: md?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)?.takeUnless { it.isBlank() },
+            artist = md?.getString(MediaMetadata.METADATA_KEY_ARTIST)?.takeUnless { it.isBlank() }
+                ?: md?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)?.takeUnless { it.isBlank() }
+                ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)?.takeUnless { it.isBlank() },
             adFlag = if (md != null && md.containsKey(AD_FLAG_KEY)) md.getLong(AD_FLAG_KEY) else null,
             active = active,
             remote = info != null && info.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE,
@@ -38,6 +39,7 @@ object SnapshotReader {
             positionUpdatedAtMs = if (position != null) ps?.lastPositionUpdateTime else null,
             durationMs = md?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.takeIf { it > 0L },
             speed = ps?.playbackSpeed ?: 1f,
+            album = md?.getString(MediaMetadata.METADATA_KEY_ALBUM)?.takeUnless { it.isBlank() },
         )
     }
 

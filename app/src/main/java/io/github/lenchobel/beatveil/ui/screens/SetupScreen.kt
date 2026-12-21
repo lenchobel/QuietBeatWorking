@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +50,12 @@ fun SetupScreen(onClose: () -> Unit) {
     val connected by BeatVeil.serviceConnected.observeAsState()
     val permissionError by BeatVeil.permissionError.observeAsState()
     val step1Done = perms.listenerAccess && connected && !permissionError
+
+    LaunchedEffect(perms.listenerAccess, connected) {
+        if (perms.listenerAccess && !connected) {
+            BeatVeil.syncAccess(context)
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(QB.Paper).paperGrain()) {
         Column(

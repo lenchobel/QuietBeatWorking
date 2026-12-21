@@ -25,12 +25,14 @@ fun <T> Observable<T>.observeAsState(): State<T> {
     return state
 }
 
-/** Permission state, re-read every time the screen comes back (for example from system settings). */
+/** Permission state, re-read every time the screen starts or resumes (for example from system settings). */
 @Composable
 fun rememberPermState(): State<Permissions.State> {
     val context = LocalContext.current
     val state = remember { mutableStateOf(Permissions.read(context)) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { state.value = Permissions.read(context) }
+    val refresh = { state.value = Permissions.read(context) }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { refresh() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh() }
     return state
 }
 

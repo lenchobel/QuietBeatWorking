@@ -91,11 +91,12 @@ fun AppRoot() {
     // The Lab is a developer tool. Regular users never see it unless it is unlocked in About.
     LaunchedEffect(dev) { if (!dev && tab == Tab.Lab) tab = Tab.Home }
 
-    // Ask Android to rebind the listener on return from Settings or after an app update.
+    // Sync permission & media session access on return from Settings or after an app update.
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        BeatVeil.syncAccess(context)
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (Permissions.hasListenerAccess(context) && !BeatVeil.serviceConnected.value) {
-            Permissions.requestRebind(context)
-        }
+        BeatVeil.syncAccess(context)
     }
 
     val modeState = rememberHomeModeState()

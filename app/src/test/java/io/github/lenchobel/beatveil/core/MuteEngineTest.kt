@@ -251,6 +251,12 @@ class MuteEngineTest {
         assertFalse(volume.muted)
     }
 
+    @Test fun startupUnsureSignalWhileCastingIgnoresHold() {
+        engine.onSignal("spot", Verdict.UNSURE, active = true, remote = true, unmuteDelayMs = 500L)
+        engine.onHold("spot", true)
+        assertFalse(volume.muted)
+    }
+
     @Test fun aHoldNeverUnmutesAPhoneTheUserSilenced() {
         volume.muted = true
         song()

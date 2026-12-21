@@ -11,6 +11,8 @@ package io.github.lenchobel.beatveil.core
 object AdDetector {
     data class Result(val verdict: Verdict, val reason: String)
 
+    private val explicitAdMarkers = listOf("Advertisement", "Spotify Ad", "Audio Ad")
+
     fun judge(s: Snapshot, p: AppProfile): Result {
         val flag = s.adFlag
         if (p.useAdFlag && flag != null && flag != 0L) {
@@ -27,13 +29,33 @@ object AdDetector {
             }
         }
 
-        if (titleMatches(s.title, p.titleKeywords) && artistMatches(s.artist, p.artistKeywords)) {
-            return Result(Verdict.AD, "title looks like an ad title")
+        if (titleMatches(s.title, p.titleKeywords)) {
+            if (artistMatches(s.artist, p.artistKeywords)) {
+                return Result(Verdict.AD, "title looks like an ad title")
+            }
+            if (!isTrackId(id) && (id.isNullOrEmpty() || s.canSkipNext == false)) {
+                return Result(Verdict.AD, "ad title on non-track session")
+            }
         }
 
-        val noInfo = s.mediaId.isNullOrBlank() && s.title.isNullOrBlank() && s.adFlag == null
+        if (p.titleKeywords.isNotEmpty() && !isTrackId(id)) {
+            if (titleMatches(s.artist, explicitAdMarkers) || titleMatches(s.album, explicitAdMarkers)) {
+                return Result(Verdict.AD, "artist or album says advertisement")
+            }
+        }
+
+        val noInfo = s.mediaId.isNullOrBlank() &&
+            s.title.isNullOrBlank() &&
+            s.artist.isNullOrBlank() &&
+            s.album.isNullOrBlank() &&
+            s.adFlag == null
         if (noInfo) return Result(Verdict.UNSURE, "no metadata yet")
         return Result(Verdict.NOT_AD, "no ad signal")
+    }
+
+    private fun isTrackId(normalizedId: String?): Boolean {
+        if (normalizedId.isNullOrEmpty()) return false
+        return normalizedId.contains(":track:") || normalizedId.contains(":episode:")
     }
 
     /**

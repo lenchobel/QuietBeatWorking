@@ -108,8 +108,8 @@ class MuteEngine(
         this.unmuteDelayMs = unmuteDelayMs
         if (verdict == Verdict.UNSURE) {
             // Metadata is not ready yet. Keep what we knew, but follow play / pause / cast changes.
-            val old = signals[pkg] ?: return
-            signals[pkg] = old.copy(active = active, remote = remote)
+            val old = signals[pkg]
+            signals[pkg] = old?.copy(active = active, remote = remote) ?: Signal(Verdict.UNSURE, active, remote)
         } else {
             signals[pkg] = Signal(verdict, active, remote)
         }

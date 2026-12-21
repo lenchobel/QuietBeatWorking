@@ -9,6 +9,7 @@ class BeatVeilTileService : TileService() {
 
     override fun onStartListening() {
         super.onStartListening()
+        BeatVeil.syncAccess(this)
         refresh()
         stopObserving = BeatVeil.settings.masterEnabled.observe { refresh() }
     }
@@ -23,6 +24,7 @@ class BeatVeilTileService : TileService() {
         super.onClick()
         val settings = BeatVeil.settings
         settings.setMaster(!settings.masterEnabled.value)
+        BeatVeil.syncAccess(this)
         refresh()
     }
 

@@ -202,7 +202,12 @@ fun LabScreen(padding: PaddingValues) {
 
 private fun deviceHeader(): String {
     val s = BeatVeil.settings
-    return "BeatVeil 1.0.0 | Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) | " +
+    val version = try {
+        BeatVeil.appContext.packageManager.getPackageInfo(BeatVeil.appContext.packageName, 0).versionName ?: "?"
+    } catch (_: Exception) {
+        "?"
+    }
+    return "BeatVeil $version | Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) | " +
         "${Build.MANUFACTURER} ${Build.MODEL}\n" +
         "master=${s.masterEnabled.value} zeroLeak=${s.zeroLeak.value} lead=${s.edgeLeadMs.value}ms " +
         "delay=${s.unmuteDelayMs.value}ms fade=${s.fadeMs.value}ms " +

@@ -70,4 +70,32 @@ class AdDetectorTest {
         assertEquals(Verdict.AD, verdict(snap(title = "Advertisement", artist = "Test Lab Ads"), lab))
         assertEquals(Verdict.NOT_AD, verdict(snap(title = "Advertisement", artist = "Real Band"), lab))
     }
+
+    @Test fun brandArtistAdWithoutTrackIdIsDetected() {
+        val s = Snapshot(
+            packageName = "com.spotify.music",
+            mediaId = null,
+            title = "Advertisement",
+            artist = "Coca-Cola",
+            canSkipNext = false,
+            active = true,
+        )
+        assertEquals(Verdict.AD, verdict(s))
+    }
+
+    @Test fun artistOrAlbumSayingAdvertisementWithoutTrackIdIsDetected() {
+        val s = Snapshot(
+            packageName = "com.spotify.music",
+            mediaId = null,
+            title = "Summer Promo",
+            artist = "Advertisement",
+            active = true,
+        )
+        assertEquals(Verdict.AD, verdict(s))
+    }
+
+    @Test fun spotifyHouseAdTitleIsDetectedWithoutAffectingRealSongs() {
+        assertEquals(Verdict.AD, verdict(snap(id = null, title = "Spotify", artist = "Spotify")))
+        assertEquals(Verdict.NOT_AD, verdict(snap(id = "spotify:track:123", title = "Spotify", artist = "Real Band")))
+    }
 }

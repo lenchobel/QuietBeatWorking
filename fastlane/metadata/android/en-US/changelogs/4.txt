@@ -1,0 +1,3 @@
+- Attach media-session monitoring as soon as notification access is granted without waiting on service rebind delays
+- Improve Spotify ad detection for brand-artist ads, Spotify house ads, and blank fallback metadata fields
+- Fix volume fade-in index preservation and multi-session teardown handling

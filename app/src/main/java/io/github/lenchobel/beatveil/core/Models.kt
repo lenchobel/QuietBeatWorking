@@ -29,6 +29,7 @@ data class Snapshot(
     val positionUpdatedAtMs: Long? = null,
     val durationMs: Long? = null,
     val speed: Float = 1f,
+    val album: String? = null,
 )
 
 /** The rules for spotting ads in one app. */

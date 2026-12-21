@@ -51,8 +51,12 @@ object BeatVeil {
     val lastAd = Observable<LastAd?>(null)
     val selfTestRunning = Observable(false)
 
+    @Volatile
+    var listenerBound = false
+
     private val mainHandler = Handler(Looper.getMainLooper())
     private val labelCache = ConcurrentHashMap<String, String>()
+    private val sessionMonitor by lazy { SessionMonitor() }
     private var started = false
 
     fun init(app: Application) {
@@ -97,10 +101,27 @@ object BeatVeil {
                 nowWatching.set(null)
             }
         }
-        if (Permissions.hasListenerAccess(appContext)) {
-            Permissions.requestRebind(appContext)
-        }
+        syncAccess(appContext)
         DebugLog.add("app", "BeatVeil started")
+    }
+
+    /**
+     * Ensures media-session monitoring matches current notification-listener permission.
+     * Attaches directly via [MediaSessionManager] when permitted so ad blocking and UI state do not
+     * stall if Android delays binding [SessionWatcherService].
+     */
+    fun syncAccess(context: Context = appContext) {
+        if (!started) return
+        if (!Permissions.hasListenerAccess(context)) {
+            sessionMonitor.stop()
+            permissionError.set(false)
+            engine.onDisconnected()
+            return
+        }
+        if (!listenerBound) {
+            Permissions.requestRebind(context)
+        }
+        sessionMonitor.start(context)
     }
 
     fun noteSeen(pkg: String) {

@@ -17,13 +17,15 @@ class AndroidVolumeController(context: Context) : VolumeController {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private var fade: Runnable? = null
+    private var fadeTarget: Int? = null
     private var viaZero = false
     private var useZeroFallback = false
 
     override fun isMuted(): Boolean =
         audio.isStreamMute(STREAM) || (viaZero && audio.getStreamVolume(STREAM) == 0)
 
-    override fun index(): Int = audio.getStreamVolume(STREAM)
+    override fun index(): Int =
+        if (fade != null) fadeTarget ?: audio.getStreamVolume(STREAM) else audio.getStreamVolume(STREAM)
 
     override fun mute() {
         cancelFade()
@@ -64,6 +66,7 @@ class AndroidVolumeController(context: Context) : VolumeController {
             return
         }
         // Gentle return: start quiet, then climb one step at a time up to the old volume.
+        fadeTarget = target
         setIndex(1)
         unmute()
         val interval = (fadeMs / (target - 1)).coerceAtLeast(30L)
@@ -72,11 +75,17 @@ class AndroidVolumeController(context: Context) : VolumeController {
             override fun run() {
                 if (audio.getStreamVolume(STREAM) != step) {
                     fade = null // the user touched the volume, so stop helping
+                    fadeTarget = null
                     return
                 }
                 step++
                 setIndex(step)
-                if (step < target) handler.postDelayed(this, interval) else fade = null
+                if (step < target) {
+                    handler.postDelayed(this, interval)
+                } else {
+                    fade = null
+                    fadeTarget = null
+                }
             }
         }
         fade = ramp
@@ -86,6 +95,7 @@ class AndroidVolumeController(context: Context) : VolumeController {
     override fun cancelFade() {
         fade?.let { handler.removeCallbacks(it) }
         fade = null
+        fadeTarget = null
     }
 
     private fun unmute() {
