@@ -83,10 +83,10 @@ class LabPlayer(private val context: Context) {
                     .putString(MediaMetadata.METADATA_KEY_ARTIST, "Test Lab Ads")
                 skipNext = false
             }
-            Kind.SONG_THEN_AD -> Unit
             Kind.LOOKALIKE -> md.putString(MediaMetadata.METADATA_KEY_MEDIA_ID, "lab:track:3")
                 .putString(MediaMetadata.METADATA_KEY_TITLE, "Advertisement")
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, "Real Band")
+            else -> Unit
         }
         if (casting) {
             s.setPlaybackToRemote(object : VolumeProvider(VOLUME_CONTROL_ABSOLUTE, 100, 50) {})

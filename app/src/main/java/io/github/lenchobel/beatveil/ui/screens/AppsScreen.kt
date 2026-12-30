@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -37,6 +39,7 @@ import io.github.lenchobel.beatveil.core.AppProfile
 import io.github.lenchobel.beatveil.core.ProfileTier
 import io.github.lenchobel.beatveil.ui.components.QBButton
 import io.github.lenchobel.beatveil.ui.components.QBRule
+import io.github.lenchobel.beatveil.ui.components.QBScreenHeader
 import io.github.lenchobel.beatveil.ui.components.QBTag
 import io.github.lenchobel.beatveil.ui.components.qbSwitchColors
 import io.github.lenchobel.beatveil.ui.observeAsState
@@ -63,17 +66,11 @@ fun AppsScreen(padding: PaddingValues) {
         contentPadding = PaddingValues(top = Sp.m, bottom = Sp.l),
     ) {
         item {
-            Column(Modifier.padding(horizontal = Sp.l)) {
-                Text("Apps", style = MaterialTheme.typography.headlineMedium, color = QB.Ink)
-                Spacer(Modifier.height(Sp.xs))
-                Text(
-                    "BeatVeil only listens to the apps you switch on.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = QB.InkSoft,
-                )
-                Spacer(Modifier.height(Sp.m))
-                QBRule()
-            }
+            QBScreenHeader(
+                title = "Apps",
+                subtitle = "BeatVeil only listens to the apps you turn on.",
+                modifier = Modifier.padding(horizontal = Sp.l),
+            )
         }
 
         items(profiles, key = { it.packageName }) { profile ->
@@ -92,9 +89,9 @@ fun AppsScreen(padding: PaddingValues) {
         if (unknown.isNotEmpty()) {
             item {
                 Column(Modifier.padding(start = Sp.l, end = Sp.l, top = Sp.xl, bottom = Sp.xs)) {
-                    Text("Also playing here", style = MaterialTheme.typography.titleLarge, color = QB.Ink)
+                    Text("Other music apps", style = MaterialTheme.typography.titleLarge, color = QB.Ink)
                     Text(
-                        "Music apps BeatVeil noticed but has no rules for. Add one if you know how the app marks its ads.",
+                        "BeatVeil saw music from these apps. It has no rules for them yet.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = QB.InkSoft,
                     )
@@ -113,7 +110,7 @@ fun AppsScreen(padding: PaddingValues) {
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(onClick = { draft = Draft(pkg, label) }) {
-                        Text("Add rule", style = MaterialTheme.typography.labelLarge, color = QB.Cobalt)
+                        Text("Add this app", style = MaterialTheme.typography.labelLarge, color = QB.Cobalt)
                     }
                 }
             }
@@ -121,11 +118,19 @@ fun AppsScreen(padding: PaddingValues) {
 
         item {
             QBButton(
-                "Add an app by package name",
+                "Add an app by ID",
                 onClick = { draft = Draft() },
                 modifier = Modifier.padding(start = Sp.l, end = Sp.l + 4.dp, top = Sp.xl).fillMaxWidth(),
                 fill = QB.Mustard,
                 content = QB.Ink,
+            )
+        }
+        item {
+            Text(
+                "Advanced. Use this only if the app is not in the list.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = QB.InkSoft,
+                modifier = Modifier.padding(start = Sp.l, end = Sp.l, top = Sp.s, bottom = Sp.l),
             )
         }
     }
@@ -152,7 +157,7 @@ private fun AppRow(profile: AppProfile, on: Boolean, heard: Boolean, onToggle: (
                     Text(profile.label, style = MaterialTheme.typography.titleMedium, color = QB.Ink)
                     when (profile.tier) {
                         ProfileTier.CORE -> QBTag("MAIN", QB.Mustard)
-                        ProfileTier.EXPERIMENTAL -> QBTag("EXPERIMENTAL", QB.PaperDeep)
+                        ProfileTier.EXPERIMENTAL -> QBTag("TEST", QB.PaperDeep)
                         ProfileTier.CUSTOM -> QBTag("YOURS", QB.Vermilion, content = QB.Paper)
                         ProfileTier.LAB -> Unit
                     }
@@ -162,7 +167,7 @@ private fun AppRow(profile: AppProfile, on: Boolean, heard: Boolean, onToggle: (
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Spacer(Modifier.size(8.dp).background(QB.Cobalt, CircleShape))
                         Text(
-                            "  Heard on this phone",
+                            "  Seen on this phone",
                             style = MaterialTheme.typography.bodyMedium,
                             color = QB.InkSoft,
                         )
@@ -174,8 +179,8 @@ private fun AppRow(profile: AppProfile, on: Boolean, heard: Boolean, onToggle: (
         AnimatedVisibility(open) {
             Column(Modifier.padding(top = Sp.s)) {
                 val text = when (profile.tier) {
-                    ProfileTier.CORE -> "BeatVeil watches the playing-now info and mutes when the app marks an item as an ad."
-                    ProfileTier.EXPERIMENTAL -> "This app may not mark its ads in a way BeatVeil can see, so some ads may still get through."
+                    ProfileTier.CORE -> "BeatVeil is built for this app. It watches the playing-now info and mutes ads."
+                    ProfileTier.EXPERIMENTAL -> "BeatVeil can try this app. It may not work well. Some ads may still play."
                     ProfileTier.CUSTOM -> "Your own rule."
                     ProfileTier.LAB -> ""
                 }
@@ -211,16 +216,40 @@ private fun AddAppDialog(initial: Draft, onDismiss: () -> Unit, onSave: (AppProf
         containerColor = QB.Paper,
         title = { Text("Add an app", style = MaterialTheme.typography.titleLarge, color = QB.Ink) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Sp.s)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Sp.s),
+            ) {
                 Text(
-                    "BeatVeil always checks Android's standard ad mark. Add a title or ID rule if the app marks ads another way.",
+                    "BeatVeil always checks Android's ad mark. Add ad text or ad code only if the app marks ads another way.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = QB.InkSoft,
                 )
-                OutlinedTextField(pkg, { pkg = it }, label = { Text("Package name") }, singleLine = true, colors = fieldColors)
-                OutlinedTextField(label, { label = it }, label = { Text("Name") }, singleLine = true, colors = fieldColors)
-                OutlinedTextField(title, { title = it }, label = { Text("Ad title (optional)") }, singleLine = true, colors = fieldColors)
-                OutlinedTextField(idPrefix, { idPrefix = it }, label = { Text("Ad ID starts with (optional)") }, singleLine = true, colors = fieldColors)
+                OutlinedTextField(
+                    pkg,
+                    { pkg = it },
+                    label = { Text("App ID") },
+                    supportingText = { Text("For example: com.example.music") },
+                    singleLine = true,
+                    colors = fieldColors,
+                )
+                OutlinedTextField(label, { label = it }, label = { Text("App name") }, singleLine = true, colors = fieldColors)
+                OutlinedTextField(
+                    title,
+                    { title = it },
+                    label = { Text("Ad text (optional)") },
+                    supportingText = { Text("Words in the ad title, like Advertisement") },
+                    singleLine = true,
+                    colors = fieldColors,
+                )
+                OutlinedTextField(
+                    idPrefix,
+                    { idPrefix = it },
+                    label = { Text("Ad code (optional)") },
+                    supportingText = { Text("Start of the ad ID, like ad:") },
+                    singleLine = true,
+                    colors = fieldColors,
+                )
             }
         },
         confirmButton = {

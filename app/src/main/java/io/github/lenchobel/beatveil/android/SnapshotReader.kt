@@ -134,9 +134,12 @@ object SnapshotReader {
     private fun valueOf(md: MediaMetadata, key: String): String {
         if (key in bitmapKeys) return "(bitmap)"
         if (key in ratingKeys) return "(rating)"
-        val text = md.getText(key)
-        if (text != null) return text.toString()
-        return "${md.getLong(key)} (number)"
+        return try {
+            val text = md.getText(key)
+            if (text != null) text.toString() else "${md.getLong(key)} (number)"
+        } catch (_: Exception) {
+            "(unreadable)"
+        }
     }
 
     private fun stateName(state: Int?): String = when (state) {

@@ -1,0 +1,5 @@
+- New: optional Spotify ad skipping. Quick skip needs no extra app; Shizuku adds a stronger backup.
+- Home: Skip ads toggle with clear setup state and skipped-ad count.
+- Setup: optional Shizuku skip steps.
+- Renamed "Zero-leak mode" to "Silence between songs".
+- Settings: clearer Muting section and a confirmation before resetting counters.

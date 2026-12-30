@@ -115,6 +115,7 @@ class HoldPolicyTest {
 
         val paused = snap(active = false, position = 199_200L, duration = 200_000L, updatedAt = 1_000L)
         assertTrue(tracker.evaluate(paused, Verdict.NOT_AD, true, 1500, 1_500).holdNow)
-        assertFalse(tracker.evaluate(paused, Verdict.NOT_AD, true, 1500, 3_100).holdNow)
+        assertTrue(tracker.evaluate(paused, Verdict.NOT_AD, true, 1500, 3_100).holdNow)
+        assertFalse(tracker.evaluate(paused, Verdict.NOT_AD, true, 1500, 5_000).holdNow)
     }
 }

@@ -8,19 +8,15 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -31,16 +27,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.lenchobel.beatveil.android.BeatVeil
 import io.github.lenchobel.beatveil.ui.components.QBButton
+import io.github.lenchobel.beatveil.ui.components.QBCard
+import io.github.lenchobel.beatveil.ui.components.QBOverlayScaffold
 import io.github.lenchobel.beatveil.ui.components.QBRule
 import io.github.lenchobel.beatveil.ui.components.QBTag
-import io.github.lenchobel.beatveil.ui.components.paperGrain
 import io.github.lenchobel.beatveil.ui.observeAsState
 import io.github.lenchobel.beatveil.ui.theme.QB
 import io.github.lenchobel.beatveil.ui.theme.Sp
@@ -50,7 +44,7 @@ private val sillyLines = listOf(
     "Ads had one job: be skippable. I gave them a quieter one.",
     "Built with spite, snacks, and a notification listener.",
     "No ads were harmed. Their feelings, maybe.",
-    "Fifty-four unit tests and one very smug developer.",
+    "Seventy-two unit tests and one very smug developer.",
     "Debugged at 9% battery. Respect the grind.",
     "If your music gets too quiet, that's a feature request.",
     "Zero microphones. Zero trackers. Zero patience for ads.",
@@ -73,36 +67,24 @@ fun AboutScreen(onClose: () -> Unit) {
         }
     }
 
-    Box(Modifier.fillMaxSize().background(QB.Mustard).paperGrain()) {
+    QBOverlayScaffold(onClose = onClose, background = QB.Mustard) { padding ->
         Column(
-            Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(start = Sp.l, end = Sp.l + 4.dp),
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(padding),
         ) {
             Spacer(Modifier.height(Sp.m))
-            QBButton("Back", onClick = onClose, fill = QB.Paper, content = QB.Ink)
-
-            Spacer(Modifier.height(Sp.xxl))
             Text("Made by", style = MaterialTheme.typography.bodyLarge, color = QB.Ink)
             Text("Lencho", style = MaterialTheme.typography.displayLarge, color = QB.Ink)
             Spacer(Modifier.height(Sp.s))
             QBTag("DEVELOPER", fill = QB.Vermilion, content = QB.Paper)
 
             Spacer(Modifier.height(Sp.xl))
-            val shape = RoundedCornerShape(18.dp)
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .drawBehind {
-                        drawRoundRect(
-                            color = QB.Ink,
-                            topLeft = Offset(5.dp.toPx(), 5.dp.toPx()),
-                            size = size,
-                            cornerRadius = CornerRadius(18.dp.toPx()),
-                        )
-                    }
-                    .background(QB.Paper, shape)
-                    .border(2.dp, QB.Ink, shape)
-                    .clickable { index = (index + 1) % sillyLines.size }
-                    .padding(Sp.l),
+            QBCard(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { index = (index + 1) % sillyLines.size },
+                padding = PaddingValues(Sp.l),
             ) {
                 AnimatedContent(
                     targetState = index,
@@ -147,7 +129,13 @@ fun AboutScreen(onClose: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = QB.Ink,
             )
-            Spacer(Modifier.height(Sp.xl))
+            Spacer(Modifier.height(Sp.xs))
+            Text(
+                "Optional skipping uses Shizuku (RikkaW). BeatVeil has no internet permission and mutes ads without Shizuku.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = QB.Ink,
+            )
+            Spacer(Modifier.height(Sp.l))
         }
     }
 }

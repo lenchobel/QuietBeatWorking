@@ -1,7 +1,9 @@
 package io.github.lenchobel.beatveil.android
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import io.github.lenchobel.beatveil.core.AppProfile
 import io.github.lenchobel.beatveil.core.DefaultProfiles
 import io.github.lenchobel.beatveil.core.MuteMarker
@@ -15,12 +17,14 @@ import java.time.LocalDate
 class PrefsMuteMarker(context: Context) : MuteMarker {
     private val prefs: SharedPreferences = context.getSharedPreferences("beatveil_state", Context.MODE_PRIVATE)
 
+    @SuppressLint("ApplySharedPref")
     override fun save(savedIndex: Int) {
-        prefs.edit().putInt(KEY, savedIndex).commit() // commit, not apply: it must hit disk before we mute
+        // commit, not apply: it must hit disk before we mute
+        prefs.edit(commit = true) { putInt(KEY, savedIndex) }
     }
 
     override fun clear() {
-        prefs.edit().remove(KEY).apply()
+        prefs.edit { remove(KEY) }
     }
 
     override fun savedIndex(): Int? = if (prefs.contains(KEY)) prefs.getInt(KEY, -1).takeIf { it >= 0 } else null
@@ -40,26 +44,26 @@ class SettingsStore(context: Context) {
     val watchdogMin = Observable(prefs.getInt("watchdog_min", 3))
     val observeAll = Observable(prefs.getBoolean("observe_all", false))
     val zeroLeak = Observable(prefs.getBoolean("zero_leak", true))
-    val edgeLeadMs = Observable(prefs.getInt("edge_lead_ms", 1500))
+    val edgeLeadMs = Observable(prefs.getInt("edge_lead_ms", 3000))
     val devMode = Observable(prefs.getBoolean("dev_mode", false))
     val logSongNames = Observable(prefs.getBoolean("log_song_names", false))
     val enabledPackages = Observable<Set<String>>(loadEnabled())
     val customProfiles = Observable<List<AppProfile>>(loadCustom())
 
-    fun setMaster(on: Boolean) { prefs.edit().putBoolean("master", on).apply(); masterEnabled.set(on) }
-    fun setUnmuteDelay(ms: Int) { prefs.edit().putInt("unmute_delay_ms", ms).apply(); unmuteDelayMs.set(ms) }
-    fun setFade(ms: Int) { prefs.edit().putInt("fade_ms", ms).apply(); fadeMs.set(ms) }
-    fun setRemoteGuard(on: Boolean) { prefs.edit().putBoolean("remote_guard", on).apply(); remoteGuard.set(on) }
-    fun setWatchdogMin(min: Int) { prefs.edit().putInt("watchdog_min", min).apply(); watchdogMin.set(min) }
-    fun setObserveAll(on: Boolean) { prefs.edit().putBoolean("observe_all", on).apply(); observeAll.set(on) }
-    fun setZeroLeak(on: Boolean) { prefs.edit().putBoolean("zero_leak", on).apply(); zeroLeak.set(on) }
-    fun setEdgeLead(ms: Int) { prefs.edit().putInt("edge_lead_ms", ms).apply(); edgeLeadMs.set(ms) }
-    fun setDevMode(on: Boolean) { prefs.edit().putBoolean("dev_mode", on).apply(); devMode.set(on) }
-    fun setLogSongNames(on: Boolean) { prefs.edit().putBoolean("log_song_names", on).apply(); logSongNames.set(on) }
+    fun setMaster(on: Boolean) { prefs.edit { putBoolean("master", on) }; masterEnabled.set(on) }
+    fun setUnmuteDelay(ms: Int) { prefs.edit { putInt("unmute_delay_ms", ms) }; unmuteDelayMs.set(ms) }
+    fun setFade(ms: Int) { prefs.edit { putInt("fade_ms", ms) }; fadeMs.set(ms) }
+    fun setRemoteGuard(on: Boolean) { prefs.edit { putBoolean("remote_guard", on) }; remoteGuard.set(on) }
+    fun setWatchdogMin(min: Int) { prefs.edit { putInt("watchdog_min", min) }; watchdogMin.set(min) }
+    fun setObserveAll(on: Boolean) { prefs.edit { putBoolean("observe_all", on) }; observeAll.set(on) }
+    fun setZeroLeak(on: Boolean) { prefs.edit { putBoolean("zero_leak", on) }; zeroLeak.set(on) }
+    fun setEdgeLead(ms: Int) { prefs.edit { putInt("edge_lead_ms", ms) }; edgeLeadMs.set(ms) }
+    fun setDevMode(on: Boolean) { prefs.edit { putBoolean("dev_mode", on) }; devMode.set(on) }
+    fun setLogSongNames(on: Boolean) { prefs.edit { putBoolean("log_song_names", on) }; logSongNames.set(on) }
 
     fun setEnabled(pkg: String, on: Boolean) {
         val next = if (on) enabledPackages.value + pkg else enabledPackages.value - pkg
-        prefs.edit().putStringSet("enabled", next).apply()
+        prefs.edit { putStringSet("enabled", next) }
         enabledPackages.set(next)
     }
 
@@ -116,7 +120,7 @@ class SettingsStore(context: Context) {
                     .put("artists", JSONArray(p.artistKeywords)),
             )
         }
-        prefs.edit().putString("custom", array.toString()).apply()
+        prefs.edit { putString("custom", array.toString()) }
     }
 
     private fun strings(array: JSONArray?): List<String> =
@@ -161,12 +165,12 @@ class StatsStore(context: Context) {
     )
 
     private fun save(s: Stats) {
-        prefs.edit()
-            .putInt("total_ads", s.totalAds)
-            .putLong("total_ms", s.totalSilencedMs)
-            .putInt("today_ads", s.todayAds)
-            .putString("day", s.dayKey)
-            .apply()
+        prefs.edit {
+            putInt("total_ads", s.totalAds)
+            putLong("total_ms", s.totalSilencedMs)
+            putInt("today_ads", s.todayAds)
+            putString("day", s.dayKey)
+        }
     }
 }
 

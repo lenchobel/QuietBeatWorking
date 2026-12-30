@@ -10,9 +10,9 @@ object HoldPolicy {
     /** Timers are not exact. Treat "almost there" as there. */
     const val SLACK_MS = 15L
     /** Maximum gap to bridge when a player blinks inactive (e.g. STATE_NONE) mid-transition. */
-    const val INACTIVE_BRIDGE_MS = 1_500L
+    const val INACTIVE_BRIDGE_MS = 3_000L
     /** Maximum window to hold when PlaybackState resets before MediaMetadata catches up. */
-    const val METADATA_SETTLE_MS = 1_200L
+    const val METADATA_SETTLE_MS = 2_500L
     /** Re-sync long timers before track end so clock or crossfade drift cannot slip past. */
     const val MAX_WAIT_MS = 15_000L
 

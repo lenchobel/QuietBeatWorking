@@ -54,6 +54,7 @@ import io.github.lenchobel.beatveil.android.BeatVeil
 import io.github.lenchobel.beatveil.ui.components.paperGrain
 import io.github.lenchobel.beatveil.ui.screens.AboutScreen
 import io.github.lenchobel.beatveil.ui.screens.AppsScreen
+import io.github.lenchobel.beatveil.ui.screens.GuideScreen
 import io.github.lenchobel.beatveil.ui.screens.HomeScreen
 import io.github.lenchobel.beatveil.ui.screens.LabScreen
 import io.github.lenchobel.beatveil.ui.screens.SettingsScreen
@@ -87,6 +88,8 @@ fun AppRoot() {
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     var showSetup by rememberSaveable { mutableStateOf(!Permissions.hasListenerAccess(context)) }
     var showAbout by rememberSaveable { mutableStateOf(false) }
+    var showGuide by rememberSaveable { mutableStateOf(false) }
+    var guideSection by rememberSaveable { mutableStateOf<Int?>(null) }
 
     // The Lab is a developer tool. Regular users never see it unless it is unlocked in About.
     LaunchedEffect(dev) { if (!dev && tab == Tab.Lab) tab = Tab.Home }
@@ -110,9 +113,12 @@ fun AppRoot() {
         WindowCompat.getInsetsController(activity.window, view).isAppearanceLightStatusBars = !darkPage
     }
 
-    BackHandler(enabled = showSetup || showAbout) {
-        showSetup = false
-        showAbout = false
+    BackHandler(enabled = showSetup || showAbout || showGuide) {
+        when {
+            showGuide -> showGuide = false
+            showAbout -> showAbout = false
+            else -> showSetup = false
+        }
     }
 
     Box(Modifier.fillMaxSize().background(page).paperGrain()) {
@@ -148,12 +154,18 @@ fun AppRoot() {
         ) { padding: PaddingValues ->
             Crossfade(targetState = tab, animationSpec = tween(250), label = "tab") { current ->
                 when (current) {
-                    Tab.Home -> HomeScreen(padding, modeState.value, onOpenSetup = { showSetup = true })
+                    Tab.Home -> HomeScreen(
+                        padding,
+                        modeState.value,
+                        onOpenSetup = { showSetup = true },
+                        onOpenGuide = { guideSection = null; showGuide = true },
+                    )
                     Tab.Apps -> AppsScreen(padding)
                     Tab.Lab -> LabScreen(padding)
                     Tab.Settings -> SettingsScreen(
                         padding,
                         onOpenSetup = { showSetup = true },
+                        onOpenGuide = { section -> guideSection = section; showGuide = true },
                         onOpenAbout = { showAbout = true },
                     )
                 }
@@ -164,12 +176,23 @@ fun AppRoot() {
             visible = showSetup,
             enter = fadeIn(tween(300)) + slideInVertically(tween(300)) { it / 10 },
             exit = fadeOut(tween(200)) + slideOutVertically(tween(200)) { it / 10 },
-        ) { SetupScreen(onClose = { showSetup = false }) }
+        ) {
+            SetupScreen(
+                onClose = { showSetup = false },
+                onOpenGuide = { guideSection = null; showGuide = true },
+            )
+        }
 
         AnimatedVisibility(
             visible = showAbout,
             enter = fadeIn(tween(300)) + slideInVertically(tween(300)) { it / 10 },
             exit = fadeOut(tween(200)) + slideOutVertically(tween(200)) { it / 10 },
         ) { AboutScreen(onClose = { showAbout = false }) }
+
+        AnimatedVisibility(
+            visible = showGuide,
+            enter = fadeIn(tween(300)) + slideInVertically(tween(300)) { it / 10 },
+            exit = fadeOut(tween(200)) + slideOutVertically(tween(200)) { it / 10 },
+        ) { GuideScreen(onClose = { showGuide = false }, initialSection = guideSection) }
     }
 }

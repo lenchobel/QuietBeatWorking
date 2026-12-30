@@ -124,10 +124,13 @@ class MuteEngine(
         evaluate()
     }
 
-    fun onSessionGone(pkg: String) {
+    /** [keepHold] keeps an intentional hold (for example "wait until music is back") across a session swap. */
+    fun onSessionGone(pkg: String, keepHold: Boolean = false) {
         signals.remove(pkg)
-        holds.remove(pkg)
-        if (holds.isEmpty()) holdSuppressed = false
+        if (!keepHold) {
+            holds.remove(pkg)
+            if (holds.isEmpty()) holdSuppressed = false
+        }
         if (isMuted && adPackage() == null && holdPackage() == null) restore("$pkg stopped") else evaluate()
     }
 

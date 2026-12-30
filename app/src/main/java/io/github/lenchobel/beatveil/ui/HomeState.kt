@@ -8,9 +8,51 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import io.github.lenchobel.beatveil.android.BeatVeil
+import io.github.lenchobel.beatveil.core.SkipState
 import io.github.lenchobel.beatveil.ui.components.OrbMode
 import io.github.lenchobel.beatveil.ui.theme.QB
 import kotlinx.coroutines.delay
+
+/** Concise status summary for the optional Skip Mode toggle row on Home. */
+data class SkipStatusUi(
+    val enabled: Boolean,
+    val ready: Boolean,
+    val badge: String,
+    val detail: String,
+)
+
+@Composable
+fun rememberSkipStatus(): State<SkipStatusUi> {
+    val enabled = BeatVeil.skipStats.skipModeEnabled.observeAsState()
+    val binderAlive = BeatVeil.shizuku.binderAlive.observeAsState()
+    val permissionGranted = BeatVeil.shizuku.permissionGranted.observeAsState()
+    val skipState = BeatVeil.skipState.observeAsState()
+    val perms = rememberPermState()
+    val permissionError = BeatVeil.permissionError.observeAsState()
+    return remember {
+        derivedStateOf {
+            val isEnabled = enabled.value
+            // Quick skip uses only notification access, so Shizuku is never required.
+            val quickReady = perms.value.listenerAccess && !permissionError.value
+            val shizukuReady = binderAlive.value && permissionGranted.value
+            val ready = quickReady || shizukuReady
+            when {
+                !isEnabled -> SkipStatusUi(false, ready, "OFF", "Ads are muted. Turn this on to skip Spotify ads.")
+                skipState.value is SkipState.Skipping -> SkipStatusUi(true, ready, "SKIPPING", "Skipping the ad. Your music comes back soon.")
+                skipState.value is SkipState.AdDetected -> SkipStatusUi(true, ready, "AD", "Ad found. Skipping it now...")
+                skipState.value is SkipState.FallbackToMute -> SkipStatusUi(
+                    true,
+                    quickReady,
+                    "MUTED",
+                    "Ad muted. Skip will try again on the next ad.",
+                )
+                quickReady -> SkipStatusUi(true, true, "READY", "Quick skip is on. No extra app needed.")
+                shizukuReady -> SkipStatusUi(true, true, "READY", "Shizuku skip is on. Ads are skipped for you.")
+                else -> SkipStatusUi(true, false, "MUTE", "Setup is not finished. Tap to finish. Mute still works.")
+            }
+        }
+    }
+}
 
 /**
  * True when Android reports listener access as granted, yet [io.github.lenchobel.beatveil.android.SessionWatcherService]

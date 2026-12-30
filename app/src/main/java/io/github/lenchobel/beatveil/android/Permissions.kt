@@ -1,24 +1,30 @@
 package io.github.lenchobel.beatveil.android
 
+import android.Manifest
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
+import androidx.core.net.toUri
 
 object Permissions {
-    data class State(val listenerAccess: Boolean, val batteryExempt: Boolean) {
+    data class State(val listenerAccess: Boolean, val batteryExempt: Boolean, val notifications: Boolean) {
         val ready: Boolean get() = listenerAccess
     }
 
     fun listenerComponent(context: Context): ComponentName =
         ComponentName(context, SessionWatcherService::class.java)
 
-    fun read(context: Context) = State(hasListenerAccess(context), isBatteryExempt(context))
+    fun read(context: Context) = State(hasListenerAccess(context), isBatteryExempt(context), hasNotificationPermission(context))
+
+    fun hasNotificationPermission(context: Context): Boolean =
+        Build.VERSION.SDK_INT < 33 ||
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     fun hasListenerAccess(context: Context): Boolean {
         val component = listenerComponent(context)
@@ -65,11 +71,14 @@ object Permissions {
     /** The App info page, where Android 13+ hides "Allow restricted settings" in the top-right menu. */
     fun appInfoIntent(context: Context) = Intent(
         Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-        Uri.parse("package:${context.packageName}"),
+        "package:${context.packageName}".toUri(),
     )
+
+    /** Android's Developer options page, where Wireless debugging lives. */
+    fun developerOptionsIntent() = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
 
     /** The battery optimization list. We do not ask for the exemption permission on purpose. */
     fun batteryIntent() = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
 
-    fun linkIntent(url: String) = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+    fun linkIntent(url: String) = Intent(Intent.ACTION_VIEW, url.toUri())
 }

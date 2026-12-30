@@ -24,16 +24,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.lenchobel.beatveil.android.LabPlayer
 import io.github.lenchobel.beatveil.android.BeatVeil
+import io.github.lenchobel.beatveil.android.LabPlayer
 import io.github.lenchobel.beatveil.core.DebugLog
+import io.github.lenchobel.beatveil.core.SkipState
 import io.github.lenchobel.beatveil.ui.components.QBButton
 import io.github.lenchobel.beatveil.ui.components.QBRule
+import io.github.lenchobel.beatveil.ui.components.QBScreenHeader
+import io.github.lenchobel.beatveil.ui.components.QBTag
 import io.github.lenchobel.beatveil.ui.components.qbSwitchColors
 import io.github.lenchobel.beatveil.ui.observeAsState
+import io.github.lenchobel.beatveil.ui.rememberPermState
 import io.github.lenchobel.beatveil.ui.theme.QB
 import io.github.lenchobel.beatveil.ui.theme.QBFonts
 import io.github.lenchobel.beatveil.ui.theme.Sp
@@ -53,7 +58,23 @@ fun LabScreen(padding: PaddingValues) {
     val observeAll by BeatVeil.settings.observeAll.observeAsState()
     val showSongs by BeatVeil.settings.logSongNames.observeAsState()
     val testing by BeatVeil.selfTestRunning.observeAsState()
+    val skipState by BeatVeil.skipState.observeAsState()
+    val skipStats by BeatVeil.skipStats.stats.observeAsState()
+    val muteStats by BeatVeil.stats.stats.observeAsState()
+    val shizukuAlive by BeatVeil.shizuku.binderAlive.observeAsState()
+    val shizukuGranted by BeatVeil.shizuku.permissionGranted.observeAsState()
+    val perms by rememberPermState()
+    val permissionError by BeatVeil.permissionError.observeAsState()
+    val quickSkipReady = perms.listenerAccess && !permissionError
+    val skipTestRunning by BeatVeil.skipTestRunning.observeAsState()
     val timeFormat = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
+
+    val skipStateLabel = when (val s = skipState) {
+        SkipState.Idle -> "Idle"
+        is SkipState.AdDetected -> "AdDetected (${s.reason})"
+        is SkipState.Skipping -> "Skipping (${s.pkg})"
+        is SkipState.FallbackToMute -> "FallbackToMute (${s.reason})"
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -63,17 +84,15 @@ fun LabScreen(padding: PaddingValues) {
     ) {
         item {
             Column(Modifier.padding(start = Sp.l, end = Sp.l + 4.dp)) {
-                Text("Lab", style = MaterialTheme.typography.headlineMedium, color = QB.Ink)
-                Text(
-                    "Developer tools. Test BeatVeil without a real ad, and see what music apps send.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = QB.InkSoft,
+                QBScreenHeader(
+                    title = "Lab",
+                    subtitle = "Developer tools. Test BeatVeil without a real ad, and see what music apps send.",
                 )
 
-                Spacer(Modifier.height(Sp.xl))
+                Spacer(Modifier.height(Sp.l))
                 Text("Pretend to be a music app", style = MaterialTheme.typography.titleLarge, color = QB.Ink)
                 Text(
-                    "Turn on the test tone to hear the mute. \"Song, then an ad\" is the zero-leak test: with Zero-leak mode on, you should never hear the ad.",
+                    "Turn on the test tone to hear the mute. \"Song, then an ad\" is the gap test: with Silence between songs on, you should never hear the ad.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = QB.InkSoft,
                 )
@@ -117,6 +136,84 @@ fun LabScreen(padding: PaddingValues) {
                     enabled = !testing,
                     modifier = Modifier.fillMaxWidth(),
                     fill = QB.Cobalt,
+                    content = QB.Paper,
+                )
+
+                Spacer(Modifier.height(Sp.xl))
+                Text("Skip controls", style = MaterialTheme.typography.titleLarge, color = QB.Ink)
+                Spacer(Modifier.height(Sp.xs))
+                Row(horizontalArrangement = Arrangement.spacedBy(Sp.s), verticalAlignment = Alignment.CenterVertically) {
+                    QBTag(
+                        text = if (quickSkipReady) "QUICK SKIP ON" else "QUICK SKIP OFF",
+                        fill = if (quickSkipReady) QB.Cobalt else QB.PaperDeep,
+                        content = if (quickSkipReady) QB.Paper else QB.Ink,
+                    )
+                    QBTag(
+                        text = if (shizukuAlive) "BINDER ALIVE" else "BINDER OFF",
+                        fill = if (shizukuAlive) QB.Mustard else QB.PaperDeep,
+                    )
+                    QBTag(
+                        text = if (shizukuGranted) "PERM OK" else "NO PERM",
+                        fill = if (shizukuGranted) QB.Cobalt else QB.PaperDeep,
+                        content = if (shizukuGranted) QB.Paper else QB.Ink,
+                    )
+                }
+                Spacer(Modifier.height(Sp.s))
+                Text(
+                    "Quick skip uses the player's own next or seek control (no Shizuku needed). Shizuku restarts the app when the player ignores it.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = QB.InkSoft,
+                )
+                Spacer(Modifier.height(Sp.s))
+                Text(
+                    "State: $skipStateLabel\n" +
+                        "adsSkipped=${skipStats.adsSkipped} · estSecondsSaved=~${skipStats.secondsSaved}s · " +
+                        "fallbackMutes=${skipStats.fallbackMutes} · adsMuted=${muteStats.totalAds}",
+                    fontFamily = QBFonts.Mono,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    color = QB.Ink,
+                )
+                Spacer(Modifier.height(Sp.s))
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(Sp.m)) {
+                    QBButton(
+                        "Simulate skip",
+                        onClick = { BeatVeil.simulateSkipSuccess() },
+                        modifier = Modifier.weight(1f).testTag("lab_simulate_skip_button"),
+                        fill = QB.Mustard,
+                        content = QB.Ink,
+                    )
+                    QBButton(
+                        "Simulate fallback",
+                        onClick = { BeatVeil.simulateSkipFallback() },
+                        modifier = Modifier.weight(1f).testTag("lab_simulate_fallback_button"),
+                        fill = QB.PaperDeep,
+                        content = QB.Ink,
+                    )
+                }
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(Sp.m)) {
+                    QBButton(
+                        "Check Shizuku",
+                        onClick = { BeatVeil.shizuku.refreshStatus() },
+                        modifier = Modifier.weight(1f).testTag("lab_check_shizuku_button"),
+                        fill = QB.Paper,
+                        content = QB.Ink,
+                    )
+                    QBButton(
+                        "Reset skip stats",
+                        onClick = { BeatVeil.skipStats.resetStats() },
+                        modifier = Modifier.weight(1f).testTag("lab_reset_skip_stats_button"),
+                        fill = QB.Paper,
+                        content = QB.Ink,
+                    )
+                }
+                Spacer(Modifier.height(Sp.xs))
+                QBButton(
+                    if (skipTestRunning) "Skipping Spotify..." else "Test skip (Spotify)",
+                    onClick = { BeatVeil.testSkipSpotify() },
+                    enabled = !skipTestRunning,
+                    modifier = Modifier.fillMaxWidth().testTag("lab_test_spotify_skip_button"),
+                    fill = QB.Vermilion,
                     content = QB.Paper,
                 )
 
