@@ -7,11 +7,11 @@ Spotify first, other apps as opt-in extras. No account, no internet permission, 
 
 | Part | Status |
 |---|---|
-| Ad rules, mute logic and zero-leak holds (`core/`) | Compiled; **72 JVM unit tests pass** (`gradlew testDebugUnitTest`). |
+| Ad rules, mute logic and zero-leak holds (`core/`) | Compiled; **74 JVM unit tests pass** (`gradlew testDebugUnitTest`). |
 | Android layer and Compose UI | Compiled and **tested on a real Samsung SM-M236L (Android 14)**. |
 | Release build | `gradlew assembleRelease` succeeds (`minSdk 29`, `compileSdk`/`targetSdk 36`). |
 | Lab smoke tests | Verified on device: setup, notification access, fake ad detection (flag, ID, title), lookalike song not muted, pause/restore, cast guard on/off, 5-second mute self-test, and Zero-leak hold/restore. |
-| Spotify's real ad signals | Rules come from public reverse-engineering notes (see `docs/DETECTION_NOTES.md`). A real Spotify Free ad was not re-checked for the 1.0.4 build. Use Lab > Log to confirm on your phone. |
+| Spotify's real ad signals | Rules come from public reverse-engineering notes (see `docs/DETECTION_NOTES.md`). A real Spotify Free ad was not re-checked for the 1.0.5 build. Use Lab > Log to confirm on your phone. |
 
 ## Build and run
 
@@ -54,7 +54,7 @@ app/src/main/java/io/github/lenchobel/beatveil/
   core/      pure Kotlin, unit tested: AdDetector, MuteEngine, profiles, log, Observable
   android/   SessionWatcherService, AndroidVolumeController, stores, LabPlayer, tile, permissions
   ui/        Compose: theme + fonts, button kit, Orb, Home, Apps, Lab, Settings, Setup, Guide, About
-app/src/test/   AdDetectorTest, MuteEngineTest, HoldPolicyTest, SkipModeTest (JUnit 4)
+app/src/test/   AdDetectorTest, MuteEngineTest, HoldPolicyTest, SkipModeTest, SkipPolicyTest (JUnit 4)
 tools/jvm-check/run-core-tests.sh   run the core tests without Android Studio (needs kotlinc + java)
 docs/       DETECTION_NOTES, PRIVACY, TEST_PLAN
 ```

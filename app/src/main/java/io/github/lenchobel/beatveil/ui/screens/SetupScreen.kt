@@ -335,18 +335,26 @@ fun SetupScreen(onClose: () -> Unit, onOpenGuide: () -> Unit) {
                         }
 
                         if (!skipEnabled) {
-                            MiniStep(
-                                number = 3,
-                                done = false,
-                                title = "Turn on Skip ads",
-                                body = "Skip ads is off right now. Turn it on to skip Spotify ads. You can change this any time on Home.",
-                            ) {
-                                QBButton(
-                                    "Turn on Skip ads",
-                                    onClick = { BeatVeil.skipStats.setSkipModeEnabled(true) },
-                                    modifier = Modifier.fillMaxWidth().testTag("setup_shizuku_step3_button"),
-                                    fill = QB.Vermilion,
-                                    content = QB.Paper,
+                            if (requiredDone) {
+                                MiniStep(
+                                    number = 3,
+                                    done = false,
+                                    title = "Turn on Skip ads",
+                                    body = "Skip ads is off right now. Turn it on to skip Spotify ads. You can change this any time on Home.",
+                                ) {
+                                    QBButton(
+                                        "Turn on Skip ads",
+                                        onClick = { BeatVeil.skipStats.setSkipModeEnabled(true) },
+                                        modifier = Modifier.fillMaxWidth().testTag("setup_shizuku_step3_button"),
+                                        fill = QB.Vermilion,
+                                        content = QB.Paper,
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    "Finish the required steps above first. Then turn on Skip ads here or on Home.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = QB.InkSoft,
                                 )
                             }
                         }

@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import io.github.lenchobel.beatveil.android.BeatVeil
+import io.github.lenchobel.beatveil.core.SkipPolicy
 import io.github.lenchobel.beatveil.core.SkipState
 import io.github.lenchobel.beatveil.ui.components.OrbMode
 import io.github.lenchobel.beatveil.ui.theme.QB
@@ -28,16 +29,24 @@ fun rememberSkipStatus(): State<SkipStatusUi> {
     val permissionGranted = BeatVeil.shizuku.permissionGranted.observeAsState()
     val skipState = BeatVeil.skipState.observeAsState()
     val perms = rememberPermState()
+    val connected = BeatVeil.serviceConnected.observeAsState()
     val permissionError = BeatVeil.permissionError.observeAsState()
     return remember {
         derivedStateOf {
             val isEnabled = enabled.value
-            // Quick skip uses only notification access, so Shizuku is never required.
-            val quickReady = perms.value.listenerAccess && !permissionError.value
+            // Skip is available only after every required setup step is done.
+            val quickReady = SkipPolicy.setupComplete(
+                listenerAccess = perms.value.listenerAccess,
+                listenerConnected = connected.value,
+                permissionError = permissionError.value,
+                batteryExempt = perms.value.batteryExempt,
+                notificationsGranted = perms.value.notifications,
+            )
             val shizukuReady = binderAlive.value && permissionGranted.value
-            val ready = quickReady || shizukuReady
+            val ready = quickReady
             when {
-                !isEnabled -> SkipStatusUi(false, ready, "OFF", "Ads are muted. Turn this on to skip Spotify ads.")
+                !isEnabled && !ready -> SkipStatusUi(false, false, "OFF", "Finish setup first. Muting still works.")
+                !isEnabled -> SkipStatusUi(false, true, "OFF", "Ads are muted. Turn this on to skip Spotify ads.")
                 skipState.value is SkipState.Skipping -> SkipStatusUi(true, ready, "SKIPPING", "Skipping the ad. Your music comes back soon.")
                 skipState.value is SkipState.AdDetected -> SkipStatusUi(true, ready, "AD", "Ad found. Skipping it now...")
                 skipState.value is SkipState.FallbackToMute -> SkipStatusUi(
@@ -46,9 +55,9 @@ fun rememberSkipStatus(): State<SkipStatusUi> {
                     "MUTED",
                     "Ad muted. Skip will try again on the next ad.",
                 )
+                quickReady && shizukuReady -> SkipStatusUi(true, true, "READY", "Quick skip is on. Shizuku adds a backup.")
                 quickReady -> SkipStatusUi(true, true, "READY", "Quick skip is on. No extra app needed.")
-                shizukuReady -> SkipStatusUi(true, true, "READY", "Shizuku skip is on. Ads are skipped for you.")
-                else -> SkipStatusUi(true, false, "MUTE", "Setup is not finished. Tap to finish. Mute still works.")
+                else -> SkipStatusUi(true, false, "MUTE", "Finish setup to use skip. Mute still works.")
             }
         }
     }

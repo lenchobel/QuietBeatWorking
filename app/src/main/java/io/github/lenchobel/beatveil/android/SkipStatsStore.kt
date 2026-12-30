@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.lenchobel.beatveil.core.Observable
+import io.github.lenchobel.beatveil.core.SkipPolicy
 import io.github.lenchobel.beatveil.core.SkipStats
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -62,7 +63,27 @@ class SkipStatsStore(context: Context) {
         }
         scope.launch {
             skipModeEnabledFlow.collect { enabled ->
-                mainScope.launch { skipModeEnabled.set(enabled) }
+                if (enabled && !skipRequirementsMet()) {
+                    mainScope.launch { skipModeEnabled.set(false) }
+                    persistSkipMode(false)
+                } else {
+                    mainScope.launch { skipModeEnabled.set(enabled) }
+                }
+            }
+        }
+    }
+
+    private fun skipRequirementsMet(): Boolean = SkipPolicy.requirementsMet(
+        listenerAccess = Permissions.hasListenerAccess(appContext),
+        permissionError = false,
+        batteryExempt = Permissions.isBatteryExempt(appContext),
+        notificationsGranted = Permissions.hasNotificationPermission(appContext),
+    )
+
+    private fun persistSkipMode(enabled: Boolean) {
+        scope.launch {
+            appContext.skipStatsDataStore.edit { prefs ->
+                prefs[KEY_SKIP_MODE_ENABLED] = enabled
             }
         }
     }
@@ -86,13 +107,13 @@ class SkipStatsStore(context: Context) {
     }
 
     fun setSkipModeEnabled(enabled: Boolean) {
+        if (enabled && !skipRequirementsMet()) {
+            if (skipModeEnabled.value) setSkipModeEnabled(false)
+            return
+        }
         // Update observable immediately for snappy UI, then persist to DataStore.
         skipModeEnabled.set(enabled)
-        scope.launch {
-            appContext.skipStatsDataStore.edit { prefs ->
-                prefs[KEY_SKIP_MODE_ENABLED] = enabled
-            }
-        }
+        persistSkipMode(enabled)
     }
 
     fun resetStats() {

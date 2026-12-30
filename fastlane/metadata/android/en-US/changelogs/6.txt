@@ -1,0 +1,3 @@
+- Fix: Skip ads now requires all required setup steps first. Tapping it early opens Setup.
+- Fix: Home shows SKIP READY after skip is enabled and setup is complete.
+- Fix: Skip ads turns off if required setup is later removed.

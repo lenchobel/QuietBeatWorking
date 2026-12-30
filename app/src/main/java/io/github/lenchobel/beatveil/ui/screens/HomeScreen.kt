@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +46,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.lenchobel.beatveil.android.BeatVeil
 import io.github.lenchobel.beatveil.android.GuardService
 import io.github.lenchobel.beatveil.android.Permissions
+import io.github.lenchobel.beatveil.core.SkipPolicy
 import io.github.lenchobel.beatveil.ui.components.Orb
 import io.github.lenchobel.beatveil.ui.components.OrbMode
 import io.github.lenchobel.beatveil.ui.components.QBCard
@@ -81,6 +83,18 @@ fun HomeScreen(
     val context = LocalContext.current
     val ink = inkOn(mode)
     val soft = softInkOn(mode)
+
+    val skipSetupAccessReady = SkipPolicy.requirementsMet(
+        listenerAccess = perms.listenerAccess,
+        permissionError = permissionError,
+        batteryExempt = perms.batteryExempt,
+        notificationsGranted = perms.notifications,
+    )
+    LaunchedEffect(skipStatus.enabled, skipSetupAccessReady) {
+        if (skipStatus.enabled && !skipSetupAccessReady) {
+            BeatVeil.skipStats.setSkipModeEnabled(false)
+        }
+    }
 
     val (headline, sub) = when (mode) {
         OrbMode.Setup ->
@@ -137,15 +151,21 @@ fun HomeScreen(
                     .padding(horizontal = Sp.s, vertical = 14.dp),
             )
             Spacer(Modifier.width(Sp.xs))
-            val tag = when {
-                !master -> "PAUSED"
-                mode == OrbMode.Setup -> "SETUP"
-                else -> "MUTE ON"
-            }
+            val tag = SkipPolicy.homeTag(
+                masterEnabled = master,
+                setupMode = mode == OrbMode.Setup,
+                skipEnabled = skipStatus.enabled,
+                skipReady = skipStatus.ready,
+            )
+            val skipTag = tag == "SKIP READY"
             QBTag(
                 text = tag,
-                fill = if (!master || mode == OrbMode.Setup) QB.PaperDeep else QB.Paper,
-                content = QB.Ink,
+                fill = when {
+                    skipTag -> QB.Cobalt
+                    !master || mode == OrbMode.Setup -> QB.PaperDeep
+                    else -> QB.Paper
+                },
+                content = if (skipTag) QB.Paper else QB.Ink,
             )
         }
 
@@ -200,13 +220,13 @@ fun HomeScreen(
         // Auto-skip toggle row; quick skip needs no Shizuku, Shizuku is only the stronger backup.
         QBCard(
             modifier = Modifier.fillMaxWidth(),
-            onClick = { if (skipStatus.enabled && !skipStatus.ready) onOpenSetup() },
+            onClick = { if (!skipStatus.ready) onOpenSetup() },
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(end = Sp.s)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Skip ads", style = MaterialTheme.typography.titleMedium, color = QB.Ink)
-                        if (skipStatus.enabled && !skipStatus.ready) {
+                        if (!skipStatus.ready) {
                             Spacer(Modifier.width(Sp.s))
                             QBTag("FINISH SETUP", QB.Mustard)
                         }
@@ -215,10 +235,14 @@ fun HomeScreen(
                     Text(skipStatus.detail, style = MaterialTheme.typography.bodyMedium, color = QB.InkSoft)
                 }
                 Switch(
-                    checked = skipStatus.enabled,
+                    checked = skipStatus.enabled && skipStatus.ready,
                     onCheckedChange = { on ->
-                        BeatVeil.skipStats.setSkipModeEnabled(on)
-                        if (on) BeatVeil.shizuku.refreshStatus()
+                        if (on && !skipStatus.ready) {
+                            onOpenSetup()
+                        } else {
+                            BeatVeil.skipStats.setSkipModeEnabled(on)
+                            if (on) BeatVeil.shizuku.refreshStatus()
+                        }
                     },
                     colors = qbSwitchColors(),
                     modifier = Modifier.testTag("home_skip_mode_switch"),

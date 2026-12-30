@@ -257,7 +257,7 @@ private fun guideTopics(): List<GuideTopic> = listOf(
         GuideBullets(
             listOf(
                 "Pause BeatVeil / Resume: Turns all muting on or off.",
-                "Skip ads: Turns skipping on or off. Muting still works when skipping is off.",
+                "Skip ads: Turns skipping on or off after setup is finished. Muting still works when skipping is off.",
                 "Quick Settings tile: Swipe down from the top of the screen. Tap BeatVeil to pause or resume. If you do not see the tile, edit your Quick Settings panel and add BeatVeil.",
             ),
         )
@@ -275,7 +275,7 @@ private fun guideTopics(): List<GuideTopic> = listOf(
                 "Shizuku skip: Uses Shizuku, a free helper app. It restarts Spotify to clear the ad. It works on more ads. It needs a short setup.",
             ),
         )
-        GuideText("Turn on Skip ads on Home. BeatVeil tries quick skip first. If Spotify ignores it, BeatVeil uses Shizuku when it is set up.")
+        GuideText("Finish setup first. Then turn on Skip ads on Home. BeatVeil tries quick skip first. If Spotify ignores it, BeatVeil uses Shizuku when it is set up.")
         GuideText("If both methods fail, BeatVeil mutes the ad. It tries to skip again on the next ad.")
         GuideText("Skipping works in Spotify only. Other apps are muted only.")
         QBCallout("Shizuku is optional. BeatVeil mutes ads without it.")
@@ -380,7 +380,7 @@ private fun guideTopics(): List<GuideTopic> = listOf(
         GuideHeading("Skipping does not work")
         GuideSteps(
             listOf(
-                "Turn on Skip ads on Home.",
+                "Finish setup. Then turn on Skip ads on Home.",
                 "Quick skip needs no extra app. Try it first.",
                 "If you set up Shizuku, open Shizuku and start it again.",
                 "Some ads ignore skipping. Muting still works.",
