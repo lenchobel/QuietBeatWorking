@@ -44,7 +44,7 @@ private val sillyLines = listOf(
     "Ads had one job: be skippable. I gave them a quieter one.",
     "Built with spite, snacks, and a notification listener.",
     "No ads were harmed. Their feelings, maybe.",
-    "Seventy-two unit tests and one very smug developer.",
+    "Seventy-nine unit tests and one very smug developer.",
     "Debugged at 9% battery. Respect the grind.",
     "If your music gets too quiet, that's a feature request.",
     "Zero microphones. Zero trackers. Zero patience for ads.",
@@ -108,14 +108,16 @@ fun AboutScreen(onClose: () -> Unit) {
                 "BeatVeil $version" + if (dev) "  \u00B7  developer tools on" else "",
                 style = MaterialTheme.typography.labelMedium,
                 color = QB.Ink,
-                modifier = Modifier.clickable {
-                    taps += 1
-                    if (taps >= 5 && !dev) {
-                        BeatVeil.settings.setDevMode(true)
-                        taps = 0
-                        Toast.makeText(context, "Lab unlocked. Look in the tab bar.", Toast.LENGTH_SHORT).show()
+                modifier = Modifier
+                    .clickable {
+                        taps += 1
+                        if (taps >= 5 && !dev) {
+                            BeatVeil.settings.setDevMode(true)
+                            taps = 0
+                            Toast.makeText(context, "Lab unlocked. Look in the tab bar.", Toast.LENGTH_SHORT).show()
+                        }
                     }
-                },
+                    .padding(vertical = Sp.s),
             )
             Spacer(Modifier.height(Sp.s))
             Text(

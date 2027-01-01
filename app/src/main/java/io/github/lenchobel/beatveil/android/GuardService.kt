@@ -65,6 +65,8 @@ class GuardService : Service() {
             running.set(true)
         } catch (t: Throwable) {
             DebugLog.add("service", "Could not start foreground guard: ${t.message}")
+            running.set(false)
+            stopSelf()
         }
     }
 
@@ -99,6 +101,11 @@ class GuardService : Service() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        if (ShizukuSkipController.isShizukuInstalled(context) && !BeatVeil.shizuku.isAvailable()) {
+            BeatVeil.settings.setShizukuNeedsReconnect(true)
+            BeatVeil.skipStats.setSkipModeEnabled(false)
+            Notices.postShizukuRebootReminder(context, reason = "The phone restarted")
+        }
         if (!Permissions.hasListenerAccess(context) || !BeatVeil.settings.masterEnabled.value) return
         if (!GuardService.ensureRunning(context)) {
             Notices.postBootReminder(context)

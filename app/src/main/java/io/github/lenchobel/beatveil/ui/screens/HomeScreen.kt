@@ -1,6 +1,5 @@
 package io.github.lenchobel.beatveil.ui.screens
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
@@ -79,6 +78,8 @@ fun HomeScreen(
     val skipStats by BeatVeil.skipStats.stats.observeAsState()
     val skipStatus by rememberSkipStatus()
     val guardRunning by GuardService.running.observeAsState()
+    val shizukuNeedsReconnect by BeatVeil.settings.shizukuNeedsReconnect.observeAsState()
+    val shizukuAlive by BeatVeil.shizuku.binderAlive.observeAsState()
     val reduceMotion = rememberReduceMotion()
     val context = LocalContext.current
     val ink = inkOn(mode)
@@ -101,7 +102,7 @@ fun HomeScreen(
             if (!perms.listenerAccess) {
                 "Turn access back on." to "Without notification access, BeatVeil cannot tell when an ad starts."
             } else {
-                "Finish setup." to "Android has not connected BeatVeil's listener yet. Open setup and allow notification access."
+                "Finish setup." to "Android has not connected BeatVeil's listener yet. Open setup and switch access off and on."
             }
         OrbMode.Paused ->
             if (!master) {
@@ -140,17 +141,6 @@ fun HomeScreen(
         ) {
             Text("BeatVeil", style = MaterialTheme.typography.titleLarge, color = ink)
             Spacer(Modifier.weight(1f))
-            Text(
-                "Guide",
-                style = MaterialTheme.typography.labelLarge,
-                color = ink,
-                textDecoration = TextDecoration.Underline,
-                modifier = Modifier
-                    .testTag("home_guide_button")
-                    .clickable(role = Role.Button, onClick = onOpenGuide)
-                    .padding(horizontal = Sp.s, vertical = 14.dp),
-            )
-            Spacer(Modifier.width(Sp.xs))
             val tag = SkipPolicy.homeTag(
                 masterEnabled = master,
                 setupMode = mode == OrbMode.Setup,
@@ -169,14 +159,14 @@ fun HomeScreen(
             )
         }
 
-        Spacer(Modifier.height(Sp.l))
+        Spacer(Modifier.height(Sp.m))
         Orb(
             mode = mode,
             reduceMotion = reduceMotion,
             modifier = Modifier
                 .align(Alignment.CenterHorizontally)
-                .fillMaxWidth(0.68f)
-                .widthIn(max = 270.dp)
+                .fillMaxWidth(0.58f)
+                .widthIn(max = 228.dp)
                 .semantics { contentDescription = "$headline $sub" },
         )
 
@@ -189,12 +179,13 @@ fun HomeScreen(
         Spacer(Modifier.height(Sp.xs))
         Text(sub, style = MaterialTheme.typography.bodyLarge, color = soft, modifier = Modifier.widthIn(max = 340.dp))
 
-        Spacer(Modifier.height(Sp.l))
+        Spacer(Modifier.height(Sp.m))
 
-        // Warn only about what is really wrong: the guard is down, or battery use is not Unrestricted.
+        // Warn when the guard is down, Shizuku needs reconnect after reboot, or battery use is not Unrestricted.
         val guardDown = perms.listenerAccess && master && mode != OrbMode.Setup && !guardRunning
-        val batterySoft = !guardDown && perms.listenerAccess && master && mode != OrbMode.Setup && !perms.batteryExempt
-        if (guardDown || batterySoft) {
+        val reconnectShizuku = shizukuNeedsReconnect && !shizukuAlive
+        val batterySoft = !guardDown && !reconnectShizuku && perms.listenerAccess && master && mode != OrbMode.Setup && !perms.batteryExempt
+        if (guardDown || reconnectShizuku || batterySoft) {
             val warnFill = if (guardDown) QB.Vermilion else QB.Mustard
             val warnInk = if (guardDown) QB.Paper else QB.Ink
             QBCard(
@@ -205,22 +196,33 @@ fun HomeScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        if (guardDown) "Background protection is off. Tap to fix."
-                        else "Set battery use to Unrestricted. Tap to fix.",
+                        when {
+                            guardDown -> "Background protection is off"
+                            reconnectShizuku -> "Shizuku stopped · Skip ads disabled"
+                            else -> "Battery use isn't Unrestricted"
+                        },
                         style = MaterialTheme.typography.titleMedium,
                         color = warnInk,
                         modifier = Modifier.weight(1f),
                     )
-                    Text("\u2192", style = MaterialTheme.typography.titleLarge, color = warnInk)
+                    Text("Setup \u2192", style = MaterialTheme.typography.labelLarge, color = warnInk)
                 }
             }
-            Spacer(Modifier.height(Sp.m))
+            Spacer(Modifier.height(Sp.s))
         }
 
-        // Auto-skip toggle row; quick skip needs no Shizuku, Shizuku is only the stronger backup.
+        // Auto-skip toggle row; disabled with clear guidance after reboot until Shizuku is reconnected.
+        val toggleSkip: (Boolean) -> Unit = { on ->
+            if (on && !skipStatus.ready) {
+                onOpenSetup()
+            } else {
+                BeatVeil.skipStats.setSkipModeEnabled(on)
+                if (on) BeatVeil.shizuku.refreshStatus()
+            }
+        }
         QBCard(
             modifier = Modifier.fillMaxWidth(),
-            onClick = { if (!skipStatus.ready) onOpenSetup() },
+            onClick = { toggleSkip(!(skipStatus.enabled && skipStatus.ready)) },
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(end = Sp.s)) {
@@ -228,7 +230,7 @@ fun HomeScreen(
                         Text("Skip ads", style = MaterialTheme.typography.titleMedium, color = QB.Ink)
                         if (!skipStatus.ready) {
                             Spacer(Modifier.width(Sp.s))
-                            QBTag("FINISH SETUP", QB.Mustard)
+                            QBTag(if (reconnectShizuku) "RECONNECT" else "FINISH SETUP", QB.Mustard)
                         }
                     }
                     Spacer(Modifier.height(2.dp))
@@ -236,28 +238,31 @@ fun HomeScreen(
                 }
                 Switch(
                     checked = skipStatus.enabled && skipStatus.ready,
-                    onCheckedChange = { on ->
-                        if (on && !skipStatus.ready) {
-                            onOpenSetup()
-                        } else {
-                            BeatVeil.skipStats.setSkipModeEnabled(on)
-                            if (on) BeatVeil.shizuku.refreshStatus()
-                        }
-                    },
+                    onCheckedChange = toggleSkip,
                     colors = qbSwitchColors(),
                     modifier = Modifier.testTag("home_skip_mode_switch"),
                 )
             }
         }
 
-        Spacer(Modifier.height(Sp.l))
+        Spacer(Modifier.height(Sp.m))
 
         val setupNeeded = mode == OrbMode.Setup || !perms.listenerAccess || permissionError
         when {
             setupNeeded -> Column(verticalArrangement = Arrangement.spacedBy(Sp.s)) {
                 QBButton(
-                    "Open notification access",
-                    onClick = { openAccessPage(context) },
+                    if (perms.listenerAccess) "Reconnect notification access" else "Open notification access",
+                    onClick = {
+                        if (perms.listenerAccess) {
+                            Permissions.requestRebind(context)
+                            BeatVeil.syncAccess(context)
+                            if (BeatVeil.serviceConnected.value && !BeatVeil.permissionError.value) {
+                                Toast.makeText(context, "Notification access connected", Toast.LENGTH_SHORT).show()
+                                return@QBButton
+                            }
+                        }
+                        openAccessPage(context)
+                    },
                     modifier = Modifier.fillMaxWidth().testTag("home_access_button"),
                     fill = QB.Vermilion, content = QB.Paper,
                 )
@@ -279,32 +284,60 @@ fun HomeScreen(
             )
         }
 
-        Spacer(Modifier.height(Sp.l))
+        Spacer(Modifier.height(Sp.m))
         QBCard(modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-                Stat(todayShown.toString(), if (todayShown == 1) "ad silenced today" else "ads silenced today", ink, soft)
-                Stat(formatQuietTime(quietShown * 1000L), "of quiet in total", ink, soft, alignEnd = true)
+                Stat(todayShown.toString(), if (todayShown == 1) "ad silenced today" else "ads silenced today", QB.Ink, QB.InkSoft)
+                Stat(formatQuietTime(quietShown * 1000L), "of quiet in total", QB.Ink, QB.InkSoft, alignEnd = true)
             }
             if (skipStats.adsSkipped > 0) {
                 Spacer(Modifier.height(Sp.s))
                 Text(
                     if (skipStats.adsSkipped == 1) "1 ad skipped for you" else "${skipStats.adsSkipped} ads skipped for you",
                     style = MaterialTheme.typography.labelMedium,
-                    color = soft,
+                    color = QB.InkSoft,
                 )
             }
         }
-        Spacer(Modifier.height(Sp.l))
+        Spacer(Modifier.height(Sp.s))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Setup",
+                style = MaterialTheme.typography.labelLarge,
+                color = soft,
+                textDecoration = TextDecoration.Underline,
+                modifier = Modifier
+                    .testTag("home_setup_link")
+                    .clickable(role = Role.Button, onClick = onOpenSetup)
+                    .padding(horizontal = Sp.m, vertical = Sp.s),
+            )
+            Text("\u00B7", style = MaterialTheme.typography.labelLarge, color = soft)
+            Text(
+                "Guide",
+                style = MaterialTheme.typography.labelLarge,
+                color = soft,
+                textDecoration = TextDecoration.Underline,
+                modifier = Modifier
+                    .testTag("home_guide_button")
+                    .clickable(role = Role.Button, onClick = onOpenGuide)
+                    .padding(horizontal = Sp.m, vertical = Sp.s),
+            )
+        }
+        Spacer(Modifier.height(Sp.m))
     }
 }
 
 private fun openAccessPage(context: Context) {
     try {
         context.startActivity(Permissions.accessIntent(context))
-    } catch (_: ActivityNotFoundException) {
+    } catch (_: Exception) {
         try {
             context.startActivity(Permissions.generalAccessIntent())
-        } catch (_: ActivityNotFoundException) {
+        } catch (_: Exception) {
             Toast.makeText(context, "This phone can't open that page", Toast.LENGTH_SHORT).show()
         }
     }

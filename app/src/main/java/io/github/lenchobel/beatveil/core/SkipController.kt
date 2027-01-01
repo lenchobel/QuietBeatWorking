@@ -111,16 +111,23 @@ class SkipCoordinator(
     private val windowMs: Long = 90_000L,
     private val targetPackages: Set<String> = setOf(SkipAdClassifier.SPOTIFY_PACKAGE),
 ) {
+    @Volatile
     var state: SkipState = SkipState.Idle
         private set
 
+    private val lock = Any()
     private val lastSkipAt = HashMap<String, Long>()
     private val recentSkips = HashMap<String, ArrayDeque<Long>>()
 
     private fun setState(next: SkipState) {
-        if (state == next) return
-        state = next
-        listener?.onStateChanged(next)
+        val changed = synchronized(lock) {
+            if (state == next) false
+            else {
+                state = next
+                true
+            }
+        }
+        if (changed) listener?.onStateChanged(next)
     }
 
     /**
@@ -155,21 +162,31 @@ class SkipCoordinator(
         if (remote && remoteGuard) return false
 
         val now = clock.now()
-        val previous = lastSkipAt[pkg]
-        if (previous != null && now - previous < cooldownMs) {
+        val cooldownLeft = synchronized(lock) {
+            val previous = lastSkipAt[pkg]
+            if (previous != null && now - previous < cooldownMs) {
+                (cooldownMs - (now - previous)) / 1000L
+            } else {
+                null
+            }
+        }
+        if (cooldownLeft != null) {
             // Avoid force-stop loops if an ad immediately re-triggers; fall back cleanly to Mute Mode.
-            val reason = "Cooldown active (${(cooldownMs - (now - previous)) / 1000L}s left)"
+            val reason = "Cooldown active (${cooldownLeft}s left)"
             setState(SkipState.FallbackToMute(pkg, reason))
             listener?.onFallbackToMute(pkg, reason)
             return false
         }
 
-        val history = recentSkips.getOrPut(pkg) { ArrayDeque() }
-        while (history.isNotEmpty() && now - history.first() >= windowMs) {
-            history.removeFirst()
+        val limitCount = synchronized(lock) {
+            val history = recentSkips.getOrPut(pkg) { ArrayDeque() }
+            while (history.isNotEmpty() && now - history.first() >= windowMs) {
+                history.removeFirst()
+            }
+            if (history.size >= maxSkipsPerWindow) history.size else null
         }
-        if (history.size >= maxSkipsPerWindow) {
-            val reason = "Skip limit reached (${history.size}/$maxSkipsPerWindow in ${windowMs / 1000L}s)"
+        if (limitCount != null) {
+            val reason = "Skip limit reached ($limitCount/$maxSkipsPerWindow in ${windowMs / 1000L}s)"
             setState(SkipState.FallbackToMute(pkg, reason))
             listener?.onFallbackToMute(pkg, reason)
             return false
@@ -195,8 +212,10 @@ class SkipCoordinator(
         val outcome = controller.forceStopAndResume(pkg)
         return if (outcome.isSuccess) {
             val finishedAt = clock.now()
-            lastSkipAt[pkg] = finishedAt
-            history.addLast(finishedAt)
+            synchronized(lock) {
+                lastSkipAt[pkg] = finishedAt
+                recentSkips.getOrPut(pkg) { ArrayDeque() }.addLast(finishedAt)
+            }
             val saved = SkipAdClassifier.estimateSecondsSaved(durationMs)
             listener?.onSkipSucceeded(pkg, saved)
             setState(SkipState.Idle)
@@ -234,8 +253,10 @@ class SkipCoordinator(
 
     /** Clears cooldowns and rolling window history, returning to [SkipState.Idle]. */
     fun reset() {
-        lastSkipAt.clear()
-        recentSkips.clear()
+        synchronized(lock) {
+            lastSkipAt.clear()
+            recentSkips.clear()
+        }
         setState(SkipState.Idle)
     }
 }

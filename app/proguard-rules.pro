@@ -8,3 +8,6 @@
 }
 -keep class rikka.shizuku.ShizukuRemoteProcess { *; }
 -keep class rikka.shizuku.ShizukuProvider { *; }
+
+# Entry point executed as the Shizuku shell user via app_process from BeatVeil's APK.
+-keep class io.github.lenchobel.beatveil.shell.** { *; }

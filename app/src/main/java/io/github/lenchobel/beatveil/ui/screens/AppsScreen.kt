@@ -253,8 +253,11 @@ private fun AddAppDialog(initial: Draft, onDismiss: () -> Unit, onSave: (AppProf
             }
         },
         confirmButton = {
+            val validPkg = remember(pkg) {
+                Regex("^[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)+$").matches(pkg.trim())
+            }
             TextButton(
-                enabled = pkg.isNotBlank(),
+                enabled = validPkg,
                 onClick = {
                     val p = pkg.trim()
                     onSave(
@@ -268,7 +271,13 @@ private fun AddAppDialog(initial: Draft, onDismiss: () -> Unit, onSave: (AppProf
                         ),
                     )
                 },
-            ) { Text("Add", style = MaterialTheme.typography.labelLarge, color = QB.Cobalt) }
+            ) {
+                Text(
+                    "Add",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (validPkg) QB.Cobalt else QB.InkSoft.copy(alpha = 0.45f),
+                )
+            }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel", style = MaterialTheme.typography.labelLarge, color = QB.InkSoft) }

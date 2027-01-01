@@ -1,6 +1,5 @@
 package io.github.lenchobel.beatveil.ui.screens
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
@@ -90,7 +89,7 @@ fun SettingsScreen(
                             title = "How early",
                             value = lead,
                             range = 300f..3000f,
-                            label = "%.1f".format(lead / 1000f) + " s",
+                            format = { "%.1f".format(it / 1000f) + " s" },
                             hint = "Longer is safer against leaks, especially with crossfade. Shorter clips less of your songs.",
                         ) { BeatVeil.settings.setEdgeLead(it) }
                     }
@@ -107,21 +106,21 @@ fun SettingsScreen(
                     title = "Wait before music returns",
                     value = delay,
                     range = 200f..2000f,
-                    label = "%.1f".format(delay / 1000f) + " s",
+                    format = { "%.1f".format(it / 1000f) + " s" },
                     hint = "Stops the sound coming back in the gap between two ads.",
                 ) { BeatVeil.settings.setUnmuteDelay(it) }
                 SliderRow(
                     title = "Music fade-in",
                     value = fade,
                     range = 0f..2000f,
-                    label = if (fade == 0) "Instant" else "%.1f".format(fade / 1000f) + " s",
+                    format = { if (it == 0) "Instant" else "%.1f".format(it / 1000f) + " s" },
                     hint = "The sound fades back in instead of jumping to full volume.",
                 ) { BeatVeil.settings.setFade(it) }
                 SliderRow(
                     title = "Stop muting after",
                     value = timeout,
                     range = 1f..10f,
-                    label = "$timeout min",
+                    format = { "$it min" },
                     hint = "A safety limit. Your sound always returns after this time, even if something goes wrong.",
                 ) { BeatVeil.settings.setWatchdogMin(it) }
 
@@ -247,7 +246,7 @@ private fun SliderRow(
     title: String,
     value: Int,
     range: ClosedFloatingPointRange<Float>,
-    label: String,
+    format: (Int) -> String,
     hint: String,
     onCommit: (Int) -> Unit,
 ) {
@@ -255,7 +254,7 @@ private fun SliderRow(
     Column(Modifier.fillMaxWidth().padding(vertical = Sp.s)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = QB.Ink, modifier = Modifier.weight(1f))
-            Text(label, style = MaterialTheme.typography.labelMedium, color = QB.Cobalt)
+            Text(format(drag.roundToInt()), style = MaterialTheme.typography.labelMedium, color = QB.Cobalt)
         }
         Slider(
             value = drag,
@@ -275,7 +274,7 @@ private fun SliderRow(
 private fun open(context: Context, intent: Intent) {
     try {
         context.startActivity(intent)
-    } catch (e: ActivityNotFoundException) {
+    } catch (_: Exception) {
         Toast.makeText(context, "This phone can't open that page", Toast.LENGTH_SHORT).show()
     }
 }

@@ -16,25 +16,37 @@ object DebugLog {
     private val buffer = ArrayDeque<Entry>()
     private var nextId = 0L
 
+    /** Optional hook so Android can publish observable updates on the main thread. */
+    @Volatile
+    var publishOnMain: ((() -> Unit) -> Unit)? = null
+
+    private fun publishEntries(snapshot: List<Entry>) {
+        val dispatch = publishOnMain
+        if (dispatch != null) {
+            dispatch { entries.set(snapshot) }
+        } else {
+            entries.set(snapshot)
+        }
+    }
+
     fun add(tag: String, text: String) {
-        synchronized(lock) {
+        val snapshot = synchronized(lock) {
             buffer.addLast(Entry(System.currentTimeMillis(), tag, text, ++nextId))
             while (buffer.size > MAX_ENTRIES) buffer.removeFirst()
-            if (entries.hasObservers()) entries.set(buffer.toList())
+            if (entries.hasObservers()) buffer.toList() else null
         }
+        if (snapshot != null) publishEntries(snapshot)
     }
 
     /** Publishes the current buffered entries to observers (call when opening the log UI). */
     fun sync() {
         val snapshot = synchronized(lock) { buffer.toList() }
-        entries.set(snapshot)
+        publishEntries(snapshot)
     }
 
     fun clear() {
-        synchronized(lock) {
-            buffer.clear()
-            entries.set(emptyList())
-        }
+        synchronized(lock) { buffer.clear() }
+        publishEntries(emptyList())
     }
 
     /** Plain text for the Copy button. Newest entry last. */

@@ -1,7 +1,6 @@
 package io.github.lenchobel.beatveil.ui.screens
 
 import android.Manifest
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -74,15 +73,35 @@ fun SetupScreen(onClose: () -> Unit, onOpenGuide: () -> Unit) {
     val shizukuInstalled by BeatVeil.shizuku.shizukuInstalled.observeAsState()
     val shizukuAlive by BeatVeil.shizuku.binderAlive.observeAsState()
     val shizukuGranted by BeatVeil.shizuku.permissionGranted.observeAsState()
+    val shizukuNeedsReconnect by BeatVeil.settings.shizukuNeedsReconnect.observeAsState()
     val skipEnabled by BeatVeil.skipStats.skipModeEnabled.observeAsState()
     val step1Done = perms.listenerAccess && connected && !permissionError
-    val batteryDone = perms.batteryExempt
+    var batteryDone by remember { mutableStateOf(Permissions.isBatteryExempt(context)) }
+    LaunchedEffect(perms.batteryExempt) { batteryDone = perms.batteryExempt }
 
     var notifyGranted by remember { mutableStateOf(Permissions.hasNotificationPermission(context)) }
     LaunchedEffect(perms.notifications) { notifyGranted = perms.notifications }
+    val notifyAsked by BeatVeil.settings.notifyPermissionAsked.observeAsState()
+    val activity = remember(context) {
+        var c: Context? = context
+        while (c is android.content.ContextWrapper && c !is android.app.Activity) {
+            c = c.baseContext
+        }
+        c as? android.app.Activity
+    }
     val notifyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        notifyGranted = granted || Permissions.hasNotificationPermission(context)
+        val nowGranted = granted || Permissions.hasNotificationPermission(context)
+        notifyGranted = nowGranted
         BeatVeil.syncAccess(context)
+        if (!nowGranted && Build.VERSION.SDK_INT >= 33) {
+            val canShowAgain = activity?.let {
+                androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.POST_NOTIFICATIONS)
+            } ?: false
+            if (!canShowAgain) {
+                Toast.makeText(context, "Turn on Notifications in App settings", Toast.LENGTH_SHORT).show()
+                open(context, Permissions.appNotificationSettingsIntent(context), Permissions.appInfoIntent(context))
+            }
+        }
     }
 
     LaunchedEffect(perms.listenerAccess, connected) {
@@ -101,9 +120,9 @@ fun SetupScreen(onClose: () -> Unit, onOpenGuide: () -> Unit) {
     LaunchedEffect(shizukuGranted) {
         if (shizukuGranted) requestSent = false
     }
-    var optionalOpen by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(shizukuAlive, shizukuGranted) {
-        if (shizukuAlive || shizukuGranted) optionalOpen = true
+    var optionalOpen by rememberSaveable { mutableStateOf(shizukuNeedsReconnect) }
+    LaunchedEffect(shizukuAlive, shizukuGranted, shizukuNeedsReconnect) {
+        if (shizukuAlive || shizukuGranted || shizukuNeedsReconnect) optionalOpen = true
     }
 
     val totalSteps = if (Build.VERSION.SDK_INT >= 33) 3 else 2
@@ -151,14 +170,29 @@ fun SetupScreen(onClose: () -> Unit, onOpenGuide: () -> Unit) {
                             if (permissionError) {
                                 "Android blocked media session access. Allow restricted settings, then switch access off and on."
                             } else {
-                                "Waiting for Android to connect. If it stays here, open settings and switch access off and on."
+                                "Access is switched on, waiting for Android to connect. Tap Check again, or switch access off and on."
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = QB.Vermilion,
                         )
+                        QBButton(
+                            "Check again",
+                            onClick = {
+                                Permissions.requestRebind(context)
+                                BeatVeil.syncAccess(context)
+                                if (BeatVeil.serviceConnected.value && !BeatVeil.permissionError.value) {
+                                    Toast.makeText(context, "Notification access connected", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    Toast.makeText(context, "Still waiting on Android. Try toggling access off and on.", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().testTag("setup_step1_recheck_button"),
+                            fill = QB.Mustard,
+                            content = QB.Ink,
+                        )
                     }
                     QBButton(
-                        "Open notification access",
+                        if (perms.listenerAccess) "Open notification access again" else "Open notification access",
                         onClick = { open(context, Permissions.accessIntent(context), Permissions.generalAccessIntent()) },
                         modifier = Modifier.fillMaxWidth(),
                         fill = QB.Vermilion,
@@ -186,13 +220,32 @@ fun SetupScreen(onClose: () -> Unit, onOpenGuide: () -> Unit) {
                     title = "Allow notifications",
                     body = "This shows the BeatVeil notice in your shade. It also shows a Play button if your music stays paused after a skip.",
                 ) {
-                    QBButton(
-                        "Allow notifications",
-                        onClick = { notifyLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
-                        modifier = Modifier.fillMaxWidth(),
-                        fill = QB.Mustard,
-                        content = QB.Ink,
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(Sp.xs)) {
+                        QBButton(
+                            "Allow notifications",
+                            onClick = {
+                                val canShowRationale = activity?.let {
+                                    androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.POST_NOTIFICATIONS)
+                                } ?: false
+                                if (notifyAsked && !canShowRationale) {
+                                    open(context, Permissions.appNotificationSettingsIntent(context), Permissions.appInfoIntent(context))
+                                } else {
+                                    BeatVeil.settings.setNotifyPermissionAsked(true)
+                                    notifyLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().testTag("setup_step2_notify_button"),
+                            fill = QB.Mustard,
+                            content = QB.Ink,
+                        )
+                        TextButton(
+                            onClick = {
+                                open(context, Permissions.appNotificationSettingsIntent(context), Permissions.appInfoIntent(context))
+                            },
+                        ) {
+                            Text("Open notification settings", style = MaterialTheme.typography.labelLarge, color = QB.Cobalt)
+                        }
+                    }
                 }
             }
 
@@ -200,21 +253,15 @@ fun SetupScreen(onClose: () -> Unit, onOpenGuide: () -> Unit) {
                 number = if (Build.VERSION.SDK_INT >= 33) 3 else 2,
                 done = batteryDone,
                 title = "Keep BeatVeil running",
-                body = "Phones stop apps in the background to save battery. Set BeatVeil's battery use to Unrestricted so ads stay muted with the screen off. " +
-                    "When protection is on, the BeatVeil notice stays in your notification shade.",
+                body = "Set BeatVeil's battery use to Unrestricted (App info \u2192 Battery \u2192 Unrestricted) so ads stay muted with the screen off.",
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(Sp.xs)) {
-                    QBButton(
-                        "Open battery settings",
-                        onClick = { open(context, Permissions.batteryIntent()) },
-                        modifier = Modifier.fillMaxWidth(),
-                        fill = QB.Paper,
-                        content = QB.Ink,
-                    )
-                    TextButton(onClick = { open(context, Permissions.linkIntent("https://dontkillmyapp.com")) }) {
-                        Text("Tips for your phone brand", style = MaterialTheme.typography.labelLarge, color = QB.Cobalt)
-                    }
-                }
+                QBButton(
+                    "Open battery settings",
+                    onClick = { open(context, Permissions.appInfoIntent(context), Permissions.batteryIntent()) },
+                    modifier = Modifier.fillMaxWidth().testTag("setup_step3_battery_button"),
+                    fill = QB.Paper,
+                    content = QB.Ink,
+                )
             }
 
             QBCard(modifier = Modifier.fillMaxWidth(), padding = PaddingValues(0.dp)) {
@@ -230,10 +277,13 @@ fun SetupScreen(onClose: () -> Unit, onOpenGuide: () -> Unit) {
                         Text("Skip ads with Shizuku", style = MaterialTheme.typography.titleMedium, color = QB.Ink)
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            if (shizukuGranted) "Set up. Skip ads can use Shizuku."
-                            else "Optional. For a stronger Spotify skip.",
+                            when {
+                                shizukuNeedsReconnect && !shizukuAlive -> "Phone restarted. Open Shizuku to reconnect."
+                                shizukuGranted -> "Set up. Skip ads can use Shizuku."
+                                else -> "Optional. For a stronger Spotify skip."
+                            },
                             style = MaterialTheme.typography.bodyMedium,
-                            color = QB.InkSoft,
+                            color = if (shizukuNeedsReconnect && !shizukuAlive) QB.Vermilion else QB.InkSoft,
                         )
                     }
                     Box(
@@ -290,7 +340,11 @@ fun SetupScreen(onClose: () -> Unit, onOpenGuide: () -> Unit) {
                                 TextButton(onClick = { open(context, Permissions.developerOptionsIntent()) }) {
                                     Text("Open Developer options", style = MaterialTheme.typography.labelLarge, color = QB.Cobalt)
                                 }
-                                TextButton(onClick = { BeatVeil.shizuku.refreshStatus() }) {
+                                TextButton(onClick = {
+                                    BeatVeil.shizuku.refreshStatus()
+                                    val msg = if (BeatVeil.shizuku.isAvailable()) "Shizuku is running" else "Shizuku is not running yet"
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                }) {
                                     Text("Check again", style = MaterialTheme.typography.labelLarge, color = QB.Cobalt)
                                 }
                             }
@@ -335,7 +389,7 @@ fun SetupScreen(onClose: () -> Unit, onOpenGuide: () -> Unit) {
                         }
 
                         if (!skipEnabled) {
-                            if (requiredDone) {
+                            if (requiredDone && !(shizukuNeedsReconnect && !shizukuAlive)) {
                                 MiniStep(
                                     number = 3,
                                     done = false,
@@ -352,7 +406,11 @@ fun SetupScreen(onClose: () -> Unit, onOpenGuide: () -> Unit) {
                                 }
                             } else {
                                 Text(
-                                    "Finish the required steps above first. Then turn on Skip ads here or on Home.",
+                                    if (shizukuNeedsReconnect && !shizukuAlive) {
+                                        "Start Shizuku above first to reconnect Skip ads."
+                                    } else {
+                                        "Finish the required steps above first. Then turn on Skip ads here or on Home."
+                                    },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = QB.InkSoft,
                                 )
@@ -465,7 +523,7 @@ private fun MiniStep(
 private fun open(context: Context, intent: Intent, fallback: Intent? = null) {
     try {
         context.startActivity(intent)
-    } catch (e: ActivityNotFoundException) {
+    } catch (_: Exception) {
         if (fallback != null) open(context, fallback)
         else Toast.makeText(context, "This phone can't open that page", Toast.LENGTH_SHORT).show()
     }

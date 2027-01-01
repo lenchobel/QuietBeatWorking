@@ -15,6 +15,7 @@ object Notices {
     const val GUARD_ID = 1001
     const val BOOT_ID = 1002
     const val PAUSED_ID = 1003
+    const val SHIZUKU_REBOOT_ID = 1004
     const val ACTION_PLAY = "io.github.lenchobel.beatveil.action.PLAY"
     const val EXTRA_PKG = "pkg"
 
@@ -89,4 +90,37 @@ object Notices {
     }
 
     fun cancelPaused(context: Context) = cancel(context, PAUSED_ID)
+
+    /** Reminder after a phone restart or when Shizuku stops unexpectedly. */
+    fun postShizukuRebootReminder(context: Context, reason: String = "The phone restarted") {
+        if (!Permissions.hasNotificationPermission(context)) return
+        ensureChannel(context)
+        val launch = ShizukuSkipController.launchIntent(context) ?: Intent(context, MainActivity::class.java)
+        val open = PendingIntent.getActivity(
+            context,
+            SHIZUKU_REBOOT_ID,
+            launch,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_tile)
+            .setContentTitle("Skip ads was turned off")
+            .setContentText("$reason, so Skip ads is disabled. Reconnect Shizuku and re-enable it. BeatVeil still mutes ads.")
+            .setStyle(
+                NotificationCompat.BigTextStyle().bigText(
+                    "$reason, so Skip ads is disabled. Open Shizuku and re-enable it to skip ads again. BeatVeil still mutes ads in the meantime.",
+                ),
+            )
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .build()
+        try {
+            context.getSystemService(NotificationManager::class.java)?.notify(SHIZUKU_REBOOT_ID, n)
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun cancelShizukuRebootReminder(context: Context) = cancel(context, SHIZUKU_REBOOT_ID)
 }

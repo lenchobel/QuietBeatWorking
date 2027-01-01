@@ -37,6 +37,7 @@ class PrefsMuteMarker(context: Context) : MuteMarker {
 class SettingsStore(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("beatveil_settings", Context.MODE_PRIVATE)
 
+    val telegramJoined = Observable(prefs.getBoolean("telegram_joined", false))
     val masterEnabled = Observable(prefs.getBoolean("master", true))
     val unmuteDelayMs = Observable(prefs.getInt("unmute_delay_ms", 400))
     val fadeMs = Observable(prefs.getInt("fade_ms", 400))
@@ -47,8 +48,15 @@ class SettingsStore(context: Context) {
     val edgeLeadMs = Observable(prefs.getInt("edge_lead_ms", 3000))
     val devMode = Observable(prefs.getBoolean("dev_mode", false))
     val logSongNames = Observable(prefs.getBoolean("log_song_names", false))
+    val shizukuNeedsReconnect = Observable(prefs.getBoolean("shizuku_needs_reconnect", false))
+    val notifyPermissionAsked = Observable(prefs.getBoolean("notify_permission_asked", false))
     val enabledPackages = Observable<Set<String>>(loadEnabled())
     val customProfiles = Observable<List<AppProfile>>(loadCustom())
+
+    fun setTelegramJoined(on: Boolean) {
+        prefs.edit { putBoolean("telegram_joined", on) }
+        telegramJoined.set(on)
+    }
 
     fun setMaster(on: Boolean) { prefs.edit { putBoolean("master", on) }; masterEnabled.set(on) }
     fun setUnmuteDelay(ms: Int) { prefs.edit { putInt("unmute_delay_ms", ms) }; unmuteDelayMs.set(ms) }
@@ -60,6 +68,14 @@ class SettingsStore(context: Context) {
     fun setEdgeLead(ms: Int) { prefs.edit { putInt("edge_lead_ms", ms) }; edgeLeadMs.set(ms) }
     fun setDevMode(on: Boolean) { prefs.edit { putBoolean("dev_mode", on) }; devMode.set(on) }
     fun setLogSongNames(on: Boolean) { prefs.edit { putBoolean("log_song_names", on) }; logSongNames.set(on) }
+    fun setShizukuNeedsReconnect(on: Boolean) {
+        prefs.edit { putBoolean("shizuku_needs_reconnect", on) }
+        shizukuNeedsReconnect.set(on)
+    }
+    fun setNotifyPermissionAsked(on: Boolean) {
+        prefs.edit { putBoolean("notify_permission_asked", on) }
+        notifyPermissionAsked.set(on)
+    }
 
     fun setEnabled(pkg: String, on: Boolean) {
         val next = if (on) enabledPackages.value + pkg else enabledPackages.value - pkg

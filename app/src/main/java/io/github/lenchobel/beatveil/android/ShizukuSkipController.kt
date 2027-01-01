@@ -8,6 +8,7 @@ import android.os.Looper
 import io.github.lenchobel.beatveil.core.DebugLog
 import io.github.lenchobel.beatveil.core.Observable
 import io.github.lenchobel.beatveil.core.SkipController
+import io.github.lenchobel.beatveil.core.SkipRelaunchPlan
 import rikka.shizuku.Shizuku
 import java.io.IOException
 import java.lang.reflect.Method
@@ -43,9 +44,15 @@ class ShizukuSkipController(
 
     private val binderDeadListener = Shizuku.OnBinderDeadListener {
         mainHandler.post {
+            val wasAliveOrSkipOn = binderAlive.value || BeatVeil.skipStats.skipModeEnabled.value
             binderAlive.set(false)
             permissionGranted.set(false)
-            DebugLog.add("shizuku", "Shizuku binder died; falling back to Mute Mode")
+            if (wasAliveOrSkipOn && isShizukuInstalled(context)) {
+                BeatVeil.settings.setShizukuNeedsReconnect(true)
+                BeatVeil.skipStats.setSkipModeEnabled(false)
+                Notices.postShizukuRebootReminder(context, reason = "Shizuku stopped")
+            }
+            DebugLog.add("shizuku", "Shizuku binder died; Skip ads disabled and falling back to Mute Mode")
             onBinderLost()
         }
     }
@@ -78,14 +85,27 @@ class ShizukuSkipController(
     }
 
     private fun refreshStatusInternal() {
-        shizukuInstalled.set(isShizukuInstalled(context))
+        val installed = isShizukuInstalled(context)
+        shizukuInstalled.set(installed)
+        val wasAlive = binderAlive.value
         val alive = try {
             Shizuku.pingBinder()
         } catch (_: Throwable) {
             false
         }
         binderAlive.set(alive)
-        permissionGranted.set(if (alive) checkPermissionSafe() else false)
+        val granted = if (alive) checkPermissionSafe() else false
+        permissionGranted.set(granted)
+        if (installed && !alive && (wasAlive || BeatVeil.skipStats.skipModeEnabled.value)) {
+            BeatVeil.settings.setShizukuNeedsReconnect(true)
+            if (BeatVeil.skipStats.skipModeEnabled.value) {
+                BeatVeil.skipStats.setSkipModeEnabled(false)
+            }
+            Notices.postShizukuRebootReminder(context, reason = "Shizuku stopped")
+        } else if (BeatVeil.settings.shizukuNeedsReconnect.value && (!installed || (alive && granted))) {
+            BeatVeil.settings.setShizukuNeedsReconnect(false)
+            Notices.cancelShizukuRebootReminder(context)
+        }
     }
 
     override fun isAvailable(): Boolean {
@@ -137,8 +157,9 @@ class ShizukuSkipController(
     }
 
     /**
-     * Runs `am force-stop <pkg>`, relaunches via `am start` (bypassing background activity launch
-     * restrictions under shell UID), and dispatches `KEYCODE_MEDIA_PLAY` to resume playback.
+     * Runs `am force-stop <pkg>`, relaunches the app behind the current task via the shell helper
+     * (so the user stays in their current app), and asks the session monitor to resume playback.
+     * Falls back to the legacy foreground `am start` only if no background launch works.
      * Call from a background thread.
      */
     override fun forceStopAndResume(pkg: String): Result<Unit> {
@@ -158,26 +179,67 @@ class ShizukuSkipController(
             // 2. Small settle pause before relaunching so ActivityManager finishes tearing down the process.
             Thread.sleep(300L)
 
-            // 3. Relaunch via `am start` using the resolved launcher component when available.
+            // 3. Relaunch behind the current app so its process and media session come back without
+            // pulling the user out of whatever app they are using.
             val component = resolveLaunchComponent(pkg)
-            val launchCmd = if (component != null) {
-                arrayOf("am", "start", "-n", component, "--activity-single-top")
-            } else {
-                arrayOf("monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1")
+            val launcherClass = component?.substringAfter('/', missingDelimiterValue = "")?.takeIf { it.isNotBlank() }
+            var backgroundLaunched = false
+            for (target in SkipRelaunchPlan.helperTargets(pkg, launcherClass)) {
+                val helper = runShell(
+                    SkipRelaunchPlan.helperCommand(context.applicationInfo.sourceDir, target),
+                    timeoutSec = 5L,
+                )
+                if (helper.exitCode == 0) {
+                    backgroundLaunched = true
+                    DebugLog.add("shizuku", "Launched $target behind the current app")
+                    break
+                }
+                DebugLog.add(
+                    "shizuku",
+                    "Background launch failed for $target (${helper.exitCode}): ${helper.stderr.ifBlank { helper.stdout }}",
+                )
             }
-            val start = runShell(launchCmd, timeoutSec = 5L)
-            if (start.exitCode != 0) {
-                return Result.failure(IOException("relaunch failed (${start.exitCode}): ${start.stderr.ifBlank { start.stdout }}"))
+
+            // Legacy foreground fallback only when no background target works, so Skip still functions.
+            if (!backgroundLaunched) {
+                val launchCmd = if (component != null) {
+                    arrayOf("am", "start", "-n", component, "--activity-single-top")
+                } else {
+                    arrayOf("monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1")
+                }
+                val start = runShell(launchCmd, timeoutSec = 5L)
+                if (start.exitCode != 0) {
+                    return Result.failure(IOException("relaunch failed (${start.exitCode}): ${start.stderr.ifBlank { start.stdout }}"))
+                }
             }
 
             // 4. Resume playback as soon as the relaunched app publishes a playable media session.
             // A fixed delay is not enough: the session may not exist yet right after launch.
             onResumeRequested(pkg)
-            DebugLog.add("shizuku", "Force-stopped and relaunched $pkg; waiting to resume playback")
+            DebugLog.add(
+                "shizuku",
+                if (backgroundLaunched) {
+                    "Force-stopped and relaunched $pkg in background; waiting to resume playback"
+                } else {
+                    "Force-stopped and relaunched $pkg in foreground; waiting to resume playback"
+                },
+            )
             Result.success(Unit)
         } catch (t: Throwable) {
             DebugLog.add("shizuku", "Skip command error for $pkg: ${t.message}")
             Result.failure(t)
+        }
+    }
+
+    /** Sends explicit KEYCODE_MEDIA_PLAY (126, never Play/Pause toggle) over Shizuku as a resume fallback. */
+    fun sendMediaPlay(): Boolean {
+        if (!isAvailable() || !hasPermission()) return false
+        return try {
+            val res = runShell(arrayOf("input", "keyevent", "126"), timeoutSec = 3L)
+            res.exitCode == 0
+        } catch (t: Throwable) {
+            DebugLog.add("shizuku", "Media play keyevent fallback failed: ${t.message}")
+            false
         }
     }
 
@@ -265,7 +327,6 @@ class ShizukuSkipController(
     companion object {
         const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
         private const val REQUEST_CODE_SHIZUKU = 4207
-        private const val KEYCODE_MEDIA_PLAY = "126"
 
         private data class ReflectionLookup(val method: Method?, val error: String?)
 

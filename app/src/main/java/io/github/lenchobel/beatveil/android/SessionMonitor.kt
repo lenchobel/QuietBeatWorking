@@ -34,6 +34,8 @@ class SessionMonitor {
     private var resumePkg: String? = null
     private var resumeUntilMs = 0L
     private var resumeForce = false
+    private var resumePlayAttempts = 0
+    private var resumeKeyFallbackSent = false
     private val resumeTicker = object : Runnable {
         override fun run() = attemptResume()
     }
@@ -93,6 +95,8 @@ class SessionMonitor {
         holdTrackers.clear()
         resumePkg = null
         resumeForce = false
+        resumePlayAttempts = 0
+        resumeKeyFallbackSent = false
         handler.removeCallbacks(resumeTicker)
         Notices.cancelPaused(BeatVeil.appContext)
         BeatVeil.serviceConnected.set(false)
@@ -108,6 +112,8 @@ class SessionMonitor {
         handler.post {
             resumePkg = pkg
             resumeForce = force
+            resumePlayAttempts = 0
+            resumeKeyFallbackSent = false
             resumeUntilMs = SystemClock.elapsedRealtime() + RESUME_TIMEOUT_MS
             handler.removeCallbacks(resumeTicker)
             Notices.cancelPaused(BeatVeil.appContext)
@@ -121,6 +127,8 @@ class SessionMonitor {
         if (now > resumeUntilMs) {
             resumePkg = null
             resumeForce = false
+            resumePlayAttempts = 0
+            resumeKeyFallbackSent = false
             DebugLog.add("shizuku", "Could not resume playback in $pkg; showing Play notice")
             Notices.postPaused(BeatVeil.appContext, pkg)
             return
@@ -147,19 +155,33 @@ class SessionMonitor {
             handler.postDelayed(resumeTicker, RESUME_RETRY_MS)
             return
         }
-        if (snapshot.active) {
+        // Only treat actual STATE_PLAYING as resumed; BUFFERING/CONNECTING during cold start can drop back to PAUSED.
+        if (snapshot.active && !snapshot.transitioning) {
             resumePkg = null
             resumeForce = false
+            resumePlayAttempts = 0
+            resumeKeyFallbackSent = false
             Notices.cancelPaused(BeatVeil.appContext)
             DebugLog.add("shizuku", "Playback resumed in $pkg")
             return
         }
+        if (snapshot.transitioning) {
+            handler.postDelayed(resumeTicker, RESUME_RETRY_MS)
+            return
+        }
         try {
             controller.transportControls.play()
+            resumePlayAttempts += 1
         } catch (t: Throwable) {
             DebugLog.add("shizuku", "Resume command failed for $pkg: ${t.message}")
+            resumePlayAttempts += 1
         }
-        handler.postDelayed(resumeTicker, RESUME_RETRY_MS)
+        if (resumePlayAttempts >= 3 && !resumeKeyFallbackSent) {
+            resumeKeyFallbackSent = true
+            DebugLog.add("shizuku", "Sending KEYCODE_MEDIA_PLAY fallback for $pkg")
+            BeatVeil.dispatchMediaPlay()
+        }
+        handler.postDelayed(resumeTicker, RESUME_PLAY_RETRY_MS)
     }
 
     /**
@@ -416,9 +438,10 @@ class SessionMonitor {
 
     private companion object {
         const val SESSION_GONE_GRACE_MS = 1_500L
-        const val RESUME_TIMEOUT_MS = 6_000L
+        const val RESUME_TIMEOUT_MS = 12_000L
         const val RESUME_AD_GRACE_MS = 5_000L
         const val RESUME_RETRY_MS = 300L
+        const val RESUME_PLAY_RETRY_MS = 750L
         const val MEDIA_SKIP_TIMEOUT_MS = 1_400L
         const val MEDIA_SKIP_POLL_MS = 120L
     }
