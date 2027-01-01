@@ -30,7 +30,11 @@ object DefaultProfiles {
         tier = ProfileTier.EXPERIMENTAL,
         titleKeywords = titleKeywords,
         artistKeywords = artistKeywords,
-        note = "Looks for Android's standard ad flag only. Unconfirmed for this app.",
+        note = if (titleKeywords.isNotEmpty()) {
+            "Looks for the ad flag and common ad titles. Unconfirmed for this app."
+        } else {
+            "Looks for Android's standard ad flag only. Unconfirmed for this app."
+        },
     )
 
     val spotifyLite = AppProfile(

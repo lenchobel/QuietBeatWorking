@@ -59,6 +59,7 @@ import io.github.lenchobel.beatveil.ui.screens.HomeScreen
 import io.github.lenchobel.beatveil.ui.screens.LabScreen
 import io.github.lenchobel.beatveil.ui.screens.SettingsScreen
 import io.github.lenchobel.beatveil.ui.screens.SetupScreen
+import io.github.lenchobel.beatveil.ui.screens.WelcomeScreen
 import io.github.lenchobel.beatveil.ui.theme.QB
 import io.github.lenchobel.beatveil.ui.theme.BeatVeilTheme
 
@@ -83,7 +84,29 @@ enum class Tab(val label: String, val icon: ImageVector) {
 @Composable
 fun AppRoot() {
     val context = LocalContext.current
-    val activity = context as ComponentActivity
+    val joined by BeatVeil.settings.telegramJoined.observeAsState()
+    if (!joined) {
+        WelcomeScreen(
+            onContinue = {
+                BeatVeil.settings.setTelegramJoined(true)
+                BeatVeil.syncAccess(context)
+            },
+        )
+    } else {
+        BeatVeilRoot()
+    }
+}
+
+@Composable
+private fun BeatVeilRoot() {
+    val context = LocalContext.current
+    val activity = remember(context) {
+        var c: android.content.Context? = context
+        while (c is android.content.ContextWrapper && c !is ComponentActivity) {
+            c = c.baseContext
+        }
+        c as? ComponentActivity
+    }
     val dev by BeatVeil.settings.devMode.observeAsState()
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     var showSetup by rememberSaveable { mutableStateOf(!Permissions.hasListenerAccess(context)) }
@@ -109,8 +132,10 @@ fun AppRoot() {
     val view = LocalView.current
 
     // Status bar icons must be readable on whatever color the page is.
-    LaunchedEffect(darkPage) {
-        WindowCompat.getInsetsController(activity.window, view).isAppearanceLightStatusBars = !darkPage
+    LaunchedEffect(darkPage, activity) {
+        activity?.let {
+            WindowCompat.getInsetsController(it.window, view).isAppearanceLightStatusBars = !darkPage
+        }
     }
 
     BackHandler(enabled = showSetup || showAbout || showGuide) {

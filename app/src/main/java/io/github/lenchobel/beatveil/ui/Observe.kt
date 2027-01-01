@@ -25,14 +25,24 @@ fun <T> Observable<T>.observeAsState(): State<T> {
     return state
 }
 
-/** Permission state, re-read every time the screen starts or resumes (for example from system settings). */
+/** Permission state, re-read on start/resume (with a brief delayed re-check for OEM battery toggles). */
 @Composable
 fun rememberPermState(): State<Permissions.State> {
     val context = LocalContext.current
     val state = remember { mutableStateOf(Permissions.read(context)) }
     val refresh = { state.value = Permissions.read(context) }
+    val resumeTick = remember { mutableStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { refresh() }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        refresh()
+        resumeTick.value += 1
+    }
+    androidx.compose.runtime.LaunchedEffect(resumeTick.value) {
+        if (resumeTick.value > 0) {
+            kotlinx.coroutines.delay(450L)
+            refresh()
+        }
+    }
     return state
 }
 

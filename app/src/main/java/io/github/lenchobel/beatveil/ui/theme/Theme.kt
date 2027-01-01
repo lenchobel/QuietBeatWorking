@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.sp
 /**
  * BeatVeil looks like a two-ink print on warm paper. Five colors, no gradients.
  * Cobalt is calm (the room goes blue and quiet when an ad is muted), vermilion is loud,
- * mustard is attention. Ink is for everything you read.
+ * sage green is gentle attention. Ink is for everything you read.
  */
 object QB {
     val Paper = Color(0xFFF2E9D8)
@@ -25,7 +25,7 @@ object QB {
     val InkSoft = Color(0xFF5C5147)
     val Vermilion = Color(0xFFE5432A)
     val Cobalt = Color(0xFF2A3FBF)
-    val Mustard = Color(0xFFF0B323)
+    val Mustard = Color(0xFF93B89E)
 }
 
 /** Spacing on a 4dp grid. Pages have 24dp margins. */

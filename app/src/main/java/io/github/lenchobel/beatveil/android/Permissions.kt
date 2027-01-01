@@ -74,6 +74,10 @@ object Permissions {
         "package:${context.packageName}".toUri(),
     )
 
+    /** Opens BeatVeil's notification settings page (useful when POST_NOTIFICATIONS is permanently denied). */
+    fun appNotificationSettingsIntent(context: Context): Intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+
     /** Android's Developer options page, where Wireless debugging lives. */
     fun developerOptionsIntent() = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
 

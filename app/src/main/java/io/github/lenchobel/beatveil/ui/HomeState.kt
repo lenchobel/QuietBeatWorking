@@ -27,6 +27,7 @@ fun rememberSkipStatus(): State<SkipStatusUi> {
     val enabled = BeatVeil.skipStats.skipModeEnabled.observeAsState()
     val binderAlive = BeatVeil.shizuku.binderAlive.observeAsState()
     val permissionGranted = BeatVeil.shizuku.permissionGranted.observeAsState()
+    val shizukuNeedsReconnect = BeatVeil.settings.shizukuNeedsReconnect.observeAsState()
     val skipState = BeatVeil.skipState.observeAsState()
     val perms = rememberPermState()
     val connected = BeatVeil.serviceConnected.observeAsState()
@@ -43,15 +44,22 @@ fun rememberSkipStatus(): State<SkipStatusUi> {
                 notificationsGranted = perms.value.notifications,
             )
             val shizukuReady = binderAlive.value && permissionGranted.value
-            val ready = quickReady
+            val needsReconnect = shizukuNeedsReconnect.value && !shizukuReady
+            val ready = quickReady && !needsReconnect
             when {
+                needsReconnect -> SkipStatusUi(
+                    false,
+                    false,
+                    "DISABLED",
+                    "Reconnect Shizuku in Setup to re-enable. Muting still works.",
+                )
                 !isEnabled && !ready -> SkipStatusUi(false, false, "OFF", "Finish setup first. Muting still works.")
-                !isEnabled -> SkipStatusUi(false, true, "OFF", "Ads are muted. Turn this on to skip Spotify ads.")
+                !isEnabled -> SkipStatusUi(false, true, "OFF", "Turn on to skip Spotify ads.")
                 skipState.value is SkipState.Skipping -> SkipStatusUi(true, ready, "SKIPPING", "Skipping the ad. Your music comes back soon.")
                 skipState.value is SkipState.AdDetected -> SkipStatusUi(true, ready, "AD", "Ad found. Skipping it now...")
                 skipState.value is SkipState.FallbackToMute -> SkipStatusUi(
                     true,
-                    quickReady,
+                    ready,
                     "MUTED",
                     "Ad muted. Skip will try again on the next ad.",
                 )

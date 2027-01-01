@@ -63,19 +63,14 @@ class SkipStatsStore(context: Context) {
         }
         scope.launch {
             skipModeEnabledFlow.collect { enabled ->
-                if (enabled && !skipRequirementsMet()) {
-                    mainScope.launch { skipModeEnabled.set(false) }
-                    persistSkipMode(false)
-                } else {
-                    mainScope.launch { skipModeEnabled.set(enabled) }
-                }
+                mainScope.launch { skipModeEnabled.set(enabled && skipRequirementsMet()) }
             }
         }
     }
 
     private fun skipRequirementsMet(): Boolean = SkipPolicy.requirementsMet(
         listenerAccess = Permissions.hasListenerAccess(appContext),
-        permissionError = false,
+        permissionError = BeatVeil.permissionError.value,
         batteryExempt = Permissions.isBatteryExempt(appContext),
         notificationsGranted = Permissions.hasNotificationPermission(appContext),
     )
@@ -108,7 +103,7 @@ class SkipStatsStore(context: Context) {
 
     fun setSkipModeEnabled(enabled: Boolean) {
         if (enabled && !skipRequirementsMet()) {
-            if (skipModeEnabled.value) setSkipModeEnabled(false)
+            skipModeEnabled.set(false)
             return
         }
         // Update observable immediately for snappy UI, then persist to DataStore.

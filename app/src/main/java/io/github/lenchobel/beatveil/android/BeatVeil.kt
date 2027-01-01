@@ -86,6 +86,7 @@ object BeatVeil {
     private val sessionMonitor by lazy { SessionMonitor() }
     private var started = false
     private var awaitingMusicPkg: String? = null
+    private val pendingSimTasks = mutableListOf<Runnable>()
     private val awaitingMusicTimeout = Runnable {
         val pkg = awaitingMusicPkg ?: return@Runnable
         awaitingMusicPkg = null
@@ -97,6 +98,7 @@ object BeatVeil {
     fun init(app: Application) {
         if (started) return
         started = true
+        DebugLog.publishOnMain = { block -> mainHandler.post(block) }
         appContext = app.applicationContext
         settings = SettingsStore(appContext)
         stats = StatsStore(appContext)
@@ -215,7 +217,8 @@ object BeatVeil {
             engine.onHold(pkg, false)
         }
 
-        val skipOn = skipStats.skipModeEnabled.value
+        val skipOn = skipStats.skipModeEnabled.value &&
+            !(settings.shizukuNeedsReconnect.value && !shizuku.binderAlive.value)
         val guard = settings.remoteGuard.value
         val eligible = skipOn && SkipAdClassifier.isSkipEligible(pkg, result, active, remote, guard)
 
@@ -247,6 +250,8 @@ object BeatVeil {
             return
         }
 
+        // Suppress mute-stat double counting before muting during the skip attempt; clear if skip falls back.
+        suppressMuteStatPackages.add(pkg)
         // Briefly mute while the skip runs so no ad burst leaks during the attempt or a restart.
         engine.onSignal(pkg, Verdict.AD, active = true, remote = remote, unmuteDelayMs = unmuteDelayMs)
         skipExecutor.execute {
@@ -267,9 +272,9 @@ object BeatVeil {
                 if (skipped) {
                     // Keep the silence closed until Spotify confirms music is playing again (or the
                     // wait times out). No double-counting as an adsMuted event.
-                    suppressMuteStatPackages.add(pkg)
                     beginAwaitingMusic(pkg)
                 } else {
+                    suppressMuteStatPackages.remove(pkg)
                     // Stay in Mute Mode with the original savedIndex until the ad ends (prevents audio leak flash).
                     engine.onSignal(pkg, result.verdict, active, remote, unmuteDelayMs)
                 }
@@ -283,6 +288,12 @@ object BeatVeil {
     /** Asks the session monitor to start playback after a relaunch. */
     fun requestResume(pkg: String, force: Boolean = false) {
         sessionMonitor.requestResume(pkg, force)
+    }
+
+    /** Dispatches an explicit KEYCODE_MEDIA_PLAY fallback off the main thread when Shizuku is available. */
+    fun dispatchMediaPlay() {
+        if (!shizuku.binderAlive.value || !shizuku.permissionGranted.value) return
+        skipExecutor.execute { shizuku.sendMediaPlay() }
     }
 
     private fun beginAwaitingMusic(pkg: String) {
@@ -317,30 +328,47 @@ object BeatVeil {
         }
     }
 
+    private fun cancelSimTasks() {
+        pendingSimTasks.forEach { mainHandler.removeCallbacks(it) }
+        pendingSimTasks.clear()
+    }
+
+    private fun postSim(delayMs: Long, block: () -> Unit) {
+        lateinit var task: Runnable
+        task = Runnable {
+            pendingSimTasks.remove(task)
+            block()
+        }
+        pendingSimTasks.add(task)
+        mainHandler.postDelayed(task, delayMs)
+    }
+
     /** Lab helper: simulates a successful ad skip in state + DataStore stats without touching Spotify. */
     fun simulateSkipSuccess() {
+        cancelSimTasks()
         skipState.set(SkipState.AdDetected(SkipAdClassifier.SPOTIFY_PACKAGE, "Simulated ad flag"))
-        mainHandler.postDelayed({
+        postSim(250L) {
             skipState.set(SkipState.Skipping(SkipAdClassifier.SPOTIFY_PACKAGE, SystemClock.elapsedRealtime()))
-        }, 250L)
-        mainHandler.postDelayed({
+        }
+        postSim(700L) {
             skipStats.recordSkip(30L)
             skipState.set(SkipState.Idle)
             DebugLog.add("lab", "Simulated skip success (+1 adsSkipped, +30s saved)")
-        }, 700L)
+        }
     }
 
     /** Lab helper: simulates Shizuku failure falling back to Mute Mode and increments fallbackMutes. */
     fun simulateSkipFallback() {
+        cancelSimTasks()
         val pkg = SkipAdClassifier.SPOTIFY_PACKAGE
         skipStats.recordFallbackMute()
         skipState.set(SkipState.FallbackToMute(pkg, "Simulated skip failure"))
         DebugLog.add("lab", "Simulated fallback to Mute (+1 fallbackMutes)")
         engine.onSignal(pkg, Verdict.AD, active = true, remote = false, unmuteDelayMs = 0L)
-        mainHandler.postDelayed({
+        postSim(2_500L) {
             engine.onSessionGone(pkg)
             skipState.set(SkipState.Idle)
-        }, 2_500L)
+        }
     }
 
     /**
@@ -396,5 +424,5 @@ object BeatVeil {
         return resolved
     }
 
-    private const val AWAITING_MUSIC_MS = 8_000L
+    private const val AWAITING_MUSIC_MS = 13_000L
 }
